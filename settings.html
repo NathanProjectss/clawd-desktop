@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clawd settings</title>
+<style>
+  body { margin: 0; padding: 18px 20px; background: #1e1e1c; color: #e8e6e3; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+  h1 { margin: 0 0 14px; font-size: 15px; color: #D77757; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #333; }
+  select, input { accent-color: #D77757; font: inherit; }
+  select { background: #2a2a28; color: inherit; border: 1px solid #555; border-radius: 4px; padding: 2px 4px; }
+  p { color: #999; font-size: 11px; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<h1>Clawd settings</h1>
+<label>Size
+  <!-- multiples of the 44px sprite keep the pixels crisp -->
+  <select id="size"><option value="132">Small</option><option value="176">Medium</option><option value="220">Normal</option><option value="264">Large</option></select>
+</label>
+<label>Narrate Claude Code activity <input type="checkbox" id="narrate"></label>
+<label>Always on top <input type="checkbox" id="onTop"></label>
+<label>Start with Windows <input type="checkbox" id="startup"></label>
+<p>Changes apply right away.</p>
+<script>
+const { ipcRenderer } = require('electron');
+ipcRenderer.invoke('config:get').then(c => {
+  for (const el of document.querySelectorAll('select, input')) {
+    if (el.type === 'checkbox') el.checked = c[el.id]; else el.value = c[el.id];
+    el.onchange = () => ipcRenderer.invoke('config:set', el.id, el.type === 'checkbox' ? el.checked : Number(el.value));
+  }
+});
+</script>
+</body>
+</html>

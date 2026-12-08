@@ -1,0 +1,15 @@
+{
+  "name": "clawd-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "hooks:install": "node install-hooks.js",
+    "hooks:uninstall": "node install-hooks.js --uninstall",
+    "sprites": "node extract-sprites.js"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1"
+  }
+}
