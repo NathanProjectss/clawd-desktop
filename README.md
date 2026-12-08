@@ -14,7 +14,7 @@ Inspired by [capri-desktop](https://github.com/mochiiwuff/capri-desktop).
 ## Setup
 
 ```sh
-git clone https://github.com/<you>/clawd-desktop
+git clone https://github.com/nathanskaoh/clawd-desktop
 cd clawd-desktop
 npm install
 npm run sprites        # get Clawd's sprites from your Claude desktop app
