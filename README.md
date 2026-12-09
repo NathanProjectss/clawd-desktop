@@ -17,6 +17,8 @@ A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, s
 | <img src="docs/clawd-waiting.png" width="120" alt="Clawd waiting"> | **Waiting** | Claude needs you |
 | <img src="docs/clawd-happy.png" width="120" alt="Clawd happy"> | **Happy** | task done |
 | <img src="docs/clawd-sad.png" width="120" alt="Clawd sad"> | **Sad** | a tool failed |
+| <img src="docs/clawd-sleeping.png" width="120" alt="Clawd sleeping"> | **Sleeping** | nothing for 3 minutes; click him to wake him |
+| <img src="docs/clawd-party.png" width="120" alt="Clawd break-dancing"> | **Party** | a task that took over 2 minutes is done |
 
 ## Requirements
 
@@ -57,7 +59,9 @@ If Claude updates and Clawd looks off, run `npm run sprites` again. If it can't 
 
 - **Narration:** works with any normal `claude` session once the hooks are installed.
 - **Chat:** start Claude Code with `claude-clawd` instead of `claude`, in your project folder, or right-click Clawd and pick **Run claude-clawd**. Then click Clawd, type, and press Enter. Your message goes into that terminal session, and Claude's answer shows up in Clawd's speech bubble. `hooks:install` creates the `claude-clawd` command. It uses Claude Code [channels](https://code.claude.com/docs/en/channels), a research preview, so you'll see a development-channels warning when it starts.
-- **Drag** Clawd to move him. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, always on top, start with Windows), and quit.
+- **Click the "Done!" or "Claude needs you" bubble** to bring that session's terminal to the front.
+- **Two or more linked terminals?** Right-click Clawd and use **Talk to which terminal?** to pick one. Otherwise he talks to the newest.
+- **Drag** Clawd to move him; he remembers the spot. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, always on top, start with Windows), and quit.
 
 ## How it works
 
@@ -83,4 +87,4 @@ This removes the hooks and the `claude-clawd` command. Your other hooks are left
 
 ---
 
-Not affiliated with Anthropic. Clawd and Claude are Anthropic's.
+Code under the [MIT License](LICENSE). Not affiliated with Anthropic. Clawd and Claude are Anthropic's; the license doesn't cover the pictures in `docs/` or the extracted sprites.
