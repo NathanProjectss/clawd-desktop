@@ -1,8 +1,8 @@
 # Clawd desktop
 
-A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, sits on your desktop and narrates what Claude Code is doing. He thinks, pulls out a laptop to type when Claude edits files or runs commands, waves when Claude needs you, and celebrates when it's done. You can also click him to chat with a linked Claude Code session.
+**English** | [Español](README.es.md)
 
-Inspired by [capri-desktop](https://github.com/mochiiwuff/capri-desktop).
+A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, sits on your desktop and narrates what Claude Code is doing. He thinks, pulls out a laptop to type when Claude edits files or runs commands, waves when Claude needs you, and celebrates when it's done. You can also click him to chat with a linked Claude Code session.
 
 ## Moods
 
@@ -56,7 +56,7 @@ If Claude updates and Clawd looks off, run `npm run sprites` again. If it can't 
 ## Usage
 
 - **Narration:** works with any normal `claude` session once the hooks are installed.
-- **Chat:** start Claude Code with `claude-clawd` instead of `claude`, in your project folder. Then click Clawd, type, and press Enter. Your message goes into that terminal session, and Claude's answer shows up in Clawd's speech bubble. `hooks:install` creates the `claude-clawd` command. It uses Claude Code [channels](https://code.claude.com/docs/en/channels), a research preview, so you'll see a development-channels warning when it starts.
+- **Chat:** start Claude Code with `claude-clawd` instead of `claude`, in your project folder, or right-click Clawd and pick **Run claude-clawd**. Then click Clawd, type, and press Enter. Your message goes into that terminal session, and Claude's answer shows up in Clawd's speech bubble. `hooks:install` creates the `claude-clawd` command. It uses Claude Code [channels](https://code.claude.com/docs/en/channels), a research preview, so you'll see a development-channels warning when it starts.
 - **Drag** Clawd to move him. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, always on top, start with Windows), and quit.
 
 ## How it works
