@@ -2,7 +2,7 @@
 //  - Claude Code hook events (hook.js), which Clawd narrates;
 //  - the chat channel (channel.js), which links Clawd to a live Claude Code terminal session started with claude-clawd.
 const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron');
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const PORT = 3939;
 if (!app.requestSingleInstanceLock()) app.exit(); // one Clawd at a time (the bridge port is shared)
 let win;
@@ -10,9 +10,21 @@ const channels = []; // open streams from linked terminal sessions: { res, cwd }
 let pending = null;  // { resolve, cwd } while waiting for Claude's answer
 let swallowStop = null; // cwd whose next Stop belongs to our chat (its answer is shown instead of "Done!")
 let settingsWin = null;
+let lastCwd = null; // folder of the last Claude Code session seen by the hooks; "Run claude-clawd" opens there
 // Settings from the configuration window, kept in %APPDATA%/clawd-desktop/config.json.
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
-const config = { size: 220, onTop: true, narrate: true };
+const config = { size: 220, onTop: true, narrate: true, lang: 'en' };
+const TEXT = {
+  en: { noAnswer: '(Claude finished without answering.)', closed: 'The Claude Code session closed.', stopped: 'Stopped waiting.',
+        notLinked: 'No Claude Code session is linked. In your project folder, start Claude with: claude-clawd',
+        talking: d => `Talking to Claude Code in ${d}`, runClawd: 'Run claude-clawd (link a terminal)',
+        stopWaiting: 'Stop waiting for an answer', settings: 'Settings…', quit: 'Put Clawd to sleep (quit)', settingsTitle: 'Clawd settings' },
+  es: { noAnswer: '(Claude terminó sin responder.)', closed: 'La sesión de Claude Code se cerró.', stopped: 'Dejé de esperar.',
+        notLinked: 'No hay ninguna sesión de Claude Code conectada. En la carpeta de tu proyecto, inicia Claude con: claude-clawd',
+        talking: d => `Hablando con Claude Code en ${d}`, runClawd: 'Ejecutar claude-clawd (conectar una terminal)',
+        stopWaiting: 'Dejar de esperar la respuesta', settings: 'Configuración…', quit: 'Dormir a Clawd (salir)', settingsTitle: 'Configuración de Clawd' },
+};
+const t = () => TEXT[config.lang] || TEXT.en;
 try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG, 'utf8'))); } catch {}
 // In development Electron runs as electron.exe + this folder, so the login item needs both.
 const loginItem = { path: process.execPath, args: [app.getAppPath()] };
@@ -43,9 +55,10 @@ app.whenReady().then(() => {
       if (msg.hook_event_name === 'Stop' && swallowStop && msg.cwd === swallowStop) {
         swallowStop = null;
         // Claude finished without using the reply tool: show its last message instead.
-        if (pending) answer({ text: msg.last_assistant_message || '(Claude finished without answering.)' });
+        if (pending) answer({ text: msg.last_assistant_message || t().noAnswer });
         return; // otherwise its answer is already in the bubble; don't cover it with "Done!"
       }
+      if (typeof msg.cwd === 'string') lastCwd = msg.cwd;
       win.webContents.send('event', msg);
     });
   }).on('error', e => console.error(`Clawd bridge can't listen on ${PORT}:`, e.message))
@@ -61,7 +74,7 @@ function openChannel(req, res) {
   res.on('close', () => {
     clearInterval(keepAlive);
     channels.splice(channels.indexOf(ch), 1);
-    if (pending?.cwd === ch.cwd && !channels.some(c => c.cwd === ch.cwd)) answer({ error: 'The Claude Code session closed.' });
+    if (pending?.cwd === ch.cwd && !channels.some(c => c.cwd === ch.cwd)) answer({ error: t().closed });
   });
 }
 
@@ -72,7 +85,7 @@ function answer(r) {
 
 ipcMain.handle('ask', (_, text) => new Promise(resolve => {
   const ch = channels.at(-1);
-  if (!ch) return resolve({ error: 'No Claude Code session is linked. In your project folder, start Claude with: claude-clawd' });
+  if (!ch) return resolve({ error: t().notLinked });
   pending = { resolve, cwd: ch.cwd }; swallowStop = ch.cwd;
   ch.res.write(JSON.stringify({ text }) + '\n');
 }));
@@ -81,15 +94,22 @@ ipcMain.handle('config:get', () => ({ ...config, startup: app.getLoginItemSettin
 ipcMain.handle('config:set', (_, key, value) => {
   if (key === 'startup') return app.setLoginItemSettings({ ...loginItem, openAtLogin: !!value });
   if (!(key in config) || typeof value !== typeof config[key]) return;
+  if (key === 'lang' && !(value in TEXT)) return;
   config[key] = value;
   fs.mkdirSync(path.dirname(CONFIG), { recursive: true });
   fs.writeFileSync(CONFIG, JSON.stringify(config, null, 2));
   if (key === 'onTop') win.setAlwaysOnTop(value, 'screen-saver');
+  if (key === 'lang') settingsWin?.setTitle(t().settingsTitle);
   win.webContents.send('config', config);
 });
+function runClaudeClawd() {
+  const cwd = lastCwd && fs.existsSync(lastCwd) ? lastCwd : os.homedir();
+  // "start" opens a new console window (Windows Terminal if it's the default), running claude-clawd in that folder.
+  spawn('cmd.exe', ['/c start "Claude + Clawd" cmd /k claude-clawd'], { cwd, windowsVerbatimArguments: true, detached: true, stdio: 'ignore' }).unref();
+}
 function openSettings() {
   if (settingsWin) return settingsWin.focus();
-  settingsWin = new BrowserWindow({ width: 340, height: 300, title: 'Clawd settings', resizable: false, autoHideMenuBar: true,
+  settingsWin = new BrowserWindow({ width: 340, height: 345, title: t().settingsTitle, resizable: false, autoHideMenuBar: true,
     backgroundColor: '#1e1e1c', webPreferences: { nodeIntegration: true, contextIsolation: false } });
   settingsWin.loadFile('settings.html');
   settingsWin.on('closed', () => { settingsWin = null; });
@@ -98,9 +118,9 @@ function openSettings() {
 ipcMain.on('through', (_, v) => win.setIgnoreMouseEvents(v, { forward: true }));
 ipcMain.on('move', (_, dx, dy) => { const [x, y] = win.getPosition(); win.setPosition(x + dx, y + dy); });
 ipcMain.on('menu', () => Menu.buildFromTemplate([
-  { label: channels.length ? `Talking to Claude Code in ${channels.at(-1).cwd}` : 'Not linked: run claude-clawd in your project', enabled: false },
-  { label: 'Stop waiting for an answer', enabled: !!pending, click: () => answer({ error: 'Stopped waiting.' }) },
+  channels.length ? { label: t().talking(channels.at(-1).cwd), enabled: false } : { label: t().runClawd, click: runClaudeClawd },
+  { label: t().stopWaiting, enabled: !!pending, click: () => answer({ error: t().stopped }) },
   { type: 'separator' },
-  { label: 'Settings…', click: openSettings },
-  { label: 'Put Clawd to sleep (quit)', click: () => app.quit() },
+  { label: t().settings, click: openSettings },
+  { label: t().quit, click: () => app.quit() },
 ]).popup());

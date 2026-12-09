@@ -57,7 +57,7 @@ If Claude updates and Clawd looks off, run `npm run sprites` again. If it can't 
 
 - **Narration:** works with any normal `claude` session once the hooks are installed.
 - **Chat:** start Claude Code with `claude-clawd` instead of `claude`, in your project folder. Then click Clawd, type, and press Enter. Your message goes into that terminal session, and Claude's answer shows up in Clawd's speech bubble. `hooks:install` creates the `claude-clawd` command. It uses Claude Code [channels](https://code.claude.com/docs/en/channels), a research preview, so you'll see a development-channels warning when it starts.
-- **Drag** Clawd to move him. **Right-click** him for the menu, **Settings…** (size, narration, always on top, start with Windows), and quit.
+- **Drag** Clawd to move him. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, always on top, start with Windows), and quit.
 
 ## How it works
 
