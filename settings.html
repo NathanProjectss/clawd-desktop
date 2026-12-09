@@ -13,21 +13,41 @@
 </style>
 </head>
 <body>
-<h1>Clawd settings</h1>
-<label>Size
-  <!-- multiples of the 44px sprite keep the pixels crisp -->
-  <select id="size"><option value="132">Small</option><option value="176">Medium</option><option value="220">Normal</option><option value="264">Large</option></select>
+<h1 data-t="title"></h1>
+<label><span data-t="lang"></span>
+  <select id="lang"><option value="en">English</option><option value="es">Español</option></select>
 </label>
-<label>Narrate Claude Code activity <input type="checkbox" id="narrate"></label>
-<label>Always on top <input type="checkbox" id="onTop"></label>
-<label>Start with Windows <input type="checkbox" id="startup"></label>
-<p>Changes apply right away.</p>
+<label><span data-t="size"></span>
+  <!-- multiples of the 44px sprite keep the pixels crisp -->
+  <select id="size"><option value="132" data-t="small"></option><option value="176" data-t="medium"></option>
+    <option value="220" data-t="normal"></option><option value="264" data-t="large"></option></select>
+</label>
+<label><span data-t="narrate"></span> <input type="checkbox" id="narrate"></label>
+<label><span data-t="onTop"></span> <input type="checkbox" id="onTop"></label>
+<label><span data-t="startup"></span> <input type="checkbox" id="startup"></label>
+<p data-t="note"></p>
 <script>
 const { ipcRenderer } = require('electron');
+const TEXT = {
+  en: { title: 'Clawd settings', lang: 'Language', size: 'Size', small: 'Small', medium: 'Medium', normal: 'Normal', large: 'Large',
+        narrate: 'Narrate Claude Code activity', onTop: 'Always on top', startup: 'Start with Windows', note: 'Changes apply right away.' },
+  es: { title: 'Configuración de Clawd', lang: 'Idioma', size: 'Tamaño', small: 'Pequeño', medium: 'Mediano', normal: 'Normal', large: 'Grande',
+        narrate: 'Narrar la actividad de Claude Code', onTop: 'Siempre visible', startup: 'Iniciar con Windows', note: 'Los cambios se aplican al instante.' },
+};
+function translate(lang) {
+  const t = TEXT[lang] || TEXT.en;
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+}
 ipcRenderer.invoke('config:get').then(c => {
+  translate(c.lang);
   for (const el of document.querySelectorAll('select, input')) {
     if (el.type === 'checkbox') el.checked = c[el.id]; else el.value = c[el.id];
-    el.onchange = () => ipcRenderer.invoke('config:set', el.id, el.type === 'checkbox' ? el.checked : Number(el.value));
+    el.onchange = () => {
+      const v = el.type === 'checkbox' ? el.checked : el.id === 'lang' ? el.value : Number(el.value);
+      ipcRenderer.invoke('config:set', el.id, v);
+      if (el.id === 'lang') translate(v);
+    };
   }
 });
 </script>

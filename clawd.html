@@ -42,9 +42,21 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const range = (s, [a, b], fps) => Array.from({ length: b - a + 1 }, (_, i) => [s, a + i, fps]);
 const images = new Map();
 let current = MOODS.idle, queue = [], frame = [current.s, 0], lastEvent = 0, mood = 'idle', quietTimer = null;
-let asking = false, config = { narrate: true };
-const applyConfig = c => { config = c; sprite.style.width = c.size + 'px'; };
-ipcRenderer.invoke('config:get').then(applyConfig);
+let asking = false, config = { narrate: true, lang: 'en' };
+const TEXT = {
+  en: { hi: 'Hi! Click me to talk.', thinking: s => t().thinking(s), onIt: 'On it!', failed: x => `${x} failed. Retrying…`,
+        needsYou: 'Claude needs you!', done: 'Done!', noReply: '(no reply)', linked: d => `Linked to Claude Code in ${d}! Click me to talk.`,
+        reads: 'READS', writes: 'WRITES', edits: 'EDITS', runs: 'RUNS', searches: 'SEARCHES', browses: 'BROWSES', helper: 'SENDS A HELPER:', uses: 'USES',
+        input: 'Talk to Clawd', placeholder: 'Talk to Clawd… (Enter to send, Esc to close)', sprite: 'Clawd. Click to talk, right-click for menu.' },
+  es: { hi: '¡Hola! Haz clic para hablar.', thinking: s => `pensando… ${s}s`, onIt: '¡Manos a la obra!', failed: x => `${x} falló. Reintentando…`,
+        needsYou: '¡Claude te necesita!', done: '¡Listo!', noReply: '(sin respuesta)', linked: d => `¡Conectado a Claude Code en ${d}! Haz clic para hablar.`,
+        reads: 'LEE', writes: 'ESCRIBE', edits: 'EDITA', runs: 'EJECUTA', searches: 'BUSCA', browses: 'NAVEGA', helper: 'ENVÍA UN AYUDANTE:', uses: 'USA',
+        input: 'Habla con Clawd', placeholder: 'Habla con Clawd… (Enter para enviar, Esc para cerrar)', sprite: 'Clawd. Clic para hablar, clic derecho para el menú.' },
+};
+const t = () => TEXT[config.lang] || TEXT.en;
+const applyConfig = c => { config = c; sprite.style.width = c.size + 'px';
+  input.placeholder = t().placeholder; input.setAttribute('aria-label', t().input); sprite.setAttribute('aria-label', t().sprite); };
+ipcRenderer.invoke('config:get').then(c => { applyConfig(c); say('waiting', t().hi, 5000); });
 ipcRenderer.on('config', (_, c) => applyConfig(c));
 
 function draw([name, i]) {
@@ -86,35 +98,35 @@ function say(m, text, hideAfter, long) {
 // No event for a while mid-task means Claude is thinking.
 setInterval(() => { const s = (Date.now() - lastEvent) / 1000 | 0;
   if (['working', 'coding', 'thinking'].includes(mood) && s >= 15) { setMood('thinking'); bubble.textContent = `thinking… ${s}s`; } }, 1000);
-step(); say('waiting', "Hi! Click me to talk.", 5000);
+step();
 
 const short = (s, n = 60) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
 const base = p => String(p ?? '').split(/[\\/]/).pop();
 function describe(tool, i = {}) {
   switch (tool) {
-    case 'Read': return `READS ${base(i.file_path)}`;
-    case 'Write': return `WRITES ${base(i.file_path)}`;
-    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return `EDITS ${base(i.file_path || i.notebook_path)}`;
-    case 'Bash': case 'PowerShell': return `RUNS ${short(i.command, 50)}`;
-    case 'Grep': case 'Glob': return `SEARCHES ${short(i.pattern, 40)}`;
-    case 'WebFetch': case 'WebSearch': return `BROWSES ${short(i.url || i.query, 40)}`;
-    case 'Agent': case 'Task': return `SENDS A HELPER: ${short(i.description, 40)}`;
-    default: return `USES ${short(tool, 40)}`;
+    case 'Read': return `${t().reads} ${base(i.file_path)}`;
+    case 'Write': return `${t().writes} ${base(i.file_path)}`;
+    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return `${t().edits} ${base(i.file_path || i.notebook_path)}`;
+    case 'Bash': case 'PowerShell': return `${t().runs} ${short(i.command, 50)}`;
+    case 'Grep': case 'Glob': return `${t().searches} ${short(i.pattern, 40)}`;
+    case 'WebFetch': case 'WebSearch': return `${t().browses} ${short(i.url || i.query, 40)}`;
+    case 'Agent': case 'Task': return `${t().helper} ${short(i.description, 40)}`;
+    default: return `${t().uses} ${short(tool, 40)}`;
   }
 }
 
 const CODING = /^(Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell)$/; // tools that get the laptop out
 ipcRenderer.on('said', (_, text) => asking || say('happy', text, 90000, true));
-ipcRenderer.on('linked', (_, cwd) => say('waiting', `Linked to Claude Code in ${base(cwd)}! Click me to talk.`, 6000));
+ipcRenderer.on('linked', (_, cwd) => say('waiting', t().linked(base(cwd)), 6000));
 ipcRenderer.on('event', (_, e) => {
   if (!config.narrate) return;
   switch (e.hook_event_name) {
-    case 'UserPromptSubmit': return say('thinking', `On it! "${short(e.prompt, 50)}"`);
+    case 'UserPromptSubmit': return say('thinking', `${t().onIt} "${short(e.prompt, 50)}"`);
     case 'PreToolUse': if (e.tool_name === 'mcp__clawd__reply') return; // that's Claude talking to us
       return say(CODING.test(e.tool_name) ? 'coding' : 'working', describe(e.tool_name, e.tool_input));
-    case 'PostToolUseFailure': return say('sad', `${e.tool_name} failed. Retrying…`);
-    case 'Notification': return say('waiting', short(e.message, 120) || 'Claude needs you!');
-    case 'Stop': return say('happy', e.last_assistant_message ? `Done! ${short(e.last_assistant_message, 110)}` : 'Done!', 12000);
+    case 'PostToolUseFailure': return say('sad', t().failed(e.tool_name));
+    case 'Notification': return say('waiting', short(e.message, 120) || t().needsYou);
+    case 'Stop': return say('happy', e.last_assistant_message ? `${t().done} ${short(e.last_assistant_message, 110)}` : t().done, 12000);
   }
 });
 
@@ -130,7 +142,7 @@ input.onkeydown = async e => {
   const r = await ipcRenderer.invoke('ask', q);
   asking = false;
   if (r.error) say('sad', r.error, 8000);
-  else say(r.failed ? 'sad' : 'happy', r.text || '(no reply)', 90000, true);
+  else say(r.failed ? 'sad' : 'happy', r.text || t().noReply, 90000, true);
 };
 
 // Clicks pass through the empty parts of the window to whatever is behind it.
