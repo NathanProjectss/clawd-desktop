@@ -16,10 +16,14 @@ A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, s
 | <img src="docs/clawd-idea.png" width="120" alt="Clawd with a light bulb"> | **Idea** | done thinking, getting to work |
 | <img src="docs/clawd-reading.png" width="120" alt="Clawd at his computer"> | **Reading** | reading files or the web |
 | <img src="docs/clawd-searching.png" width="120" alt="Clawd looking around"> | **Searching** | searching for files or text |
-| <img src="docs/clawd-working.png" width="120" alt="Clawd working"> | **Working** | sending a helper, other tools |
+| <img src="docs/clawd-helper.png" width="120" alt="Clawd running"> | **Helper** | Claude sends off a helper agent |
+| <img src="docs/clawd-working.png" width="120" alt="Clawd working"> | **Working** | other tools |
 | <img src="docs/clawd-waiting.png" width="120" alt="Clawd waiting"> | **Waiting** | Claude needs you |
 | <img src="docs/clawd-happy.png" width="120" alt="Clawd happy"> | **Happy** | task done |
 | <img src="docs/clawd-sad.png" width="120" alt="Clawd sad"> | **Sad** | a tool failed |
+| <img src="docs/clawd-dizzy.png" width="120" alt="Clawd dizzy"> | **Dizzy** | 3 failures in a row |
+| <img src="docs/clawd-facepalm.png" width="120" alt="Clawd facepalming"> | **Facepalm** | you denied a permission in Clawd |
+| <img src="docs/clawd-tests.png" width="120" alt="Clawd with confetti"> | **Confetti** | a test run passed (`npm test`, `pytest`, `cargo test`…) |
 | <img src="docs/clawd-sleeping.png" width="120" alt="Clawd sleeping"> | **Sleeping** | nothing for 3 minutes; click him to wake him |
 | <img src="docs/clawd-party.png" width="120" alt="Clawd break-dancing"> | **Party** | a task that took over 2 minutes is done |
 
@@ -56,15 +60,19 @@ Apart from the preview pictures above, this repo doesn't include Clawd's artwork
    This finds the app (with `Get-AppxPackage Claude`, or under `%LOCALAPPDATA%\AnthropicClaude`), reads its `app.asar` archive, and decodes Clawd's animations into `sprites.json`. It needs no extra tools.
 3. It should print `Saved 25 Clawd animations to sprites.json`.
 
-If Claude updates and Clawd looks off, run `npm run sprites` again. If it can't find the app, check that the Claude desktop app is installed for your Windows user. `sprites.json` is git-ignored, so don't commit it.
+Clawd checks for a Claude app update every time he starts and re-extracts the sprites by himself, so you only need `npm run sprites` the first time (and even that is done for you if you forget). If it can't find the app, check that the Claude desktop app is installed for your Windows user. `sprites.json` is git-ignored, so don't commit it.
 
 ## Usage
 
 - **Narration:** works with any normal `claude` session once the hooks are installed.
 - **Chat:** start Claude Code with `claude-clawd` instead of `claude`, in your project folder, or right-click Clawd and pick **Run claude-clawd**. Then click Clawd, type, and press Enter. Your message goes into that terminal session, and Claude's answer shows up in Clawd's speech bubble. `hooks:install` creates the `claude-clawd` command. It uses Claude Code [channels](https://code.claude.com/docs/en/channels), a research preview, so you'll see a development-channels warning when it starts.
+- **Permissions:** when Claude is about to ask you for permission, Clawd shows the question with **Allow**, **Deny** and **Ask in terminal**. If you don't click within 22 seconds, Claude asks in the terminal as usual. Turn it off in Settings with **Approve permissions from Clawd**. Only a click in Clawd can approve; nothing else on your computer can answer for you.
+- **Several sessions at once:** while two or more Claude Code sessions are busy, each bubble starts with the project folder, like `[shop]`.
 - **Click the "Done!" or "Claude needs you" bubble** to bring that session's terminal to the front.
 - **Two or more linked terminals?** Right-click Clawd and use **Talk to which terminal?** to pick one. Otherwise he talks to the newest.
-- **Drag** Clawd to move him; he remembers the spot. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, always on top, start with Windows), and quit.
+- **Chat history:** in the chat box, ↑ and ↓ bring back your earlier messages. **Chat history** in the menu shows the last 10 answers. History is cleared when Clawd restarts.
+- **Tray icon:** a small Clawd next to the clock. Click it to bring Clawd to the front; right-click it for the menu and **Move Clawd back to the corner**.
+- **Drag** Clawd to move him; he remembers the spot. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, permission questions, always on top, start with Windows), and quit.
 
 ## How it works
 
@@ -73,9 +81,12 @@ If Claude updates and Clawd looks off, run `npm run sprites` again. If it can't 
 | `main.js` | Electron overlay window and a local bridge on `127.0.0.1:3939`. Requests from browsers are refused. |
 | `clawd.html` | Draws and animates Clawd and maps Claude Code events to moods. |
 | `hook.js` | The Claude Code hook. It forwards each event to the bridge and never blocks Claude. |
+| `approve.js` | The permission hook. It waits up to 25 seconds for your click in Clawd, then lets Claude ask in the terminal. |
+| `lib.js` | Clawd's texts and the logic shared by the window and the hooks. |
+| `test/` | Automated tests: run `npm test`. |
 | `channel.js` | MCP channel server used by `claude-clawd` to carry chat into the session. |
 | `install-hooks.js` | Adds or removes the hooks in `~/.claude/settings.json` (a backup is kept) and creates `claude-clawd`. |
-| `extract-sprites.js` | Extracts the sprites, as described above. |
+| `extract-sprites.js` | Extracts the sprites, as described above. Clawd runs it with `--if-changed` on every start. |
 | `settings.html` | The settings window. |
 | `render-moods.js` | Renders the mood pictures in `docs/` from `sprites.json`. |
 | `make-shortcut.js` | Makes a waving-Clawd icon and a desktop shortcut that opens him. |

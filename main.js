@@ -1,44 +1,50 @@
-// Clawd desktop pet: transparent always-on-top window and a local bridge on 127.0.0.1:3939 for
+// Clawd desktop pet: transparent always-on-top window, a tray icon, and a local bridge on 127.0.0.1:3939 for
 //  - Claude Code hook events (hook.js), which Clawd narrates;
+//  - permission questions (approve.js), which Clawd shows with Allow / Deny buttons;
 //  - the chat channel (channel.js), which links Clawd to a live Claude Code terminal session started with claude-clawd.
-const { app, BrowserWindow, ipcMain, Menu, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen } = require('electron');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
+const { onScreen } = require('./lib');
 const PORT = 3939;
+const PERMISSION_MS = 22000; // how long Clawd waits for your click before Claude asks in the terminal
 if (!app.requestSingleInstanceLock()) app.exit(); // one Clawd at a time (the bridge port is shared)
-let win;
+let win, tray, settingsWin = null;
 const channels = []; // open streams from linked terminal sessions: { res, cwd }; the newest one gets the chat
 let pending = null;  // { resolve, cwd } while waiting for Claude's answer
 let swallowStop = null; // cwd whose next Stop belongs to our chat (its answer is shown instead of "Done!")
-let settingsWin = null;
 let chosen = null; // the linked terminal picked in the menu; otherwise the newest one gets the chat
 const target = () => channels.includes(chosen) ? chosen : channels.at(-1);
 let lastCwd = null; // folder of the last Claude Code session seen by the hooks; "Run claude-clawd" opens there
+const permissions = new Map(); // id -> the waiting approve.js request
+let permissionSeq = 0;
 // Settings from the configuration window, kept in %APPDATA%/clawd-desktop/config.json.
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
-const config = { size: 220, onTop: true, narrate: true, lang: 'en', pos: null }; // pos: where Clawd was dragged last
+const config = { size: 220, onTop: true, narrate: true, approvals: true, lang: 'en', pos: null }; // pos: where Clawd was dragged last
 const TEXT = {
   en: { noAnswer: '(Claude finished without answering.)', closed: 'The Claude Code session closed.', stopped: 'Stopped waiting.',
         notLinked: 'No Claude Code session is linked. In your project folder, start Claude with: claude-clawd',
         talking: d => `Talking to Claude Code in ${d}`, runClawd: 'Run claude-clawd (link a terminal)',
-        stopWaiting: 'Stop waiting for an answer', talkTo: 'Talk to which terminal?', settings: 'Settings…', quit: 'Put Clawd to sleep (quit)', settingsTitle: 'Clawd settings' },
+        stopWaiting: 'Stop waiting for an answer', talkTo: 'Talk to which terminal?', history: 'Chat history',
+        show: 'Show Clawd', corner: 'Move Clawd back to the corner',
+        settings: 'Settings…', quit: 'Put Clawd to sleep (quit)', settingsTitle: 'Clawd settings' },
   es: { noAnswer: '(Claude terminó sin responder.)', closed: 'La sesión de Claude Code se cerró.', stopped: 'Dejé de esperar.',
         notLinked: 'No hay ninguna sesión de Claude Code conectada. En la carpeta de tu proyecto, inicia Claude con: claude-clawd',
         talking: d => `Hablando con Claude Code en ${d}`, runClawd: 'Ejecutar claude-clawd (conectar una terminal)',
-        stopWaiting: 'Dejar de esperar la respuesta', talkTo: '¿Con qué terminal hablar?', settings: 'Configuración…', quit: 'Dormir a Clawd (salir)', settingsTitle: 'Configuración de Clawd' },
+        stopWaiting: 'Dejar de esperar la respuesta', talkTo: '¿Con qué terminal hablar?', history: 'Historial del chat',
+        show: 'Mostrar a Clawd', corner: 'Devolver a Clawd a la esquina',
+        settings: 'Configuración…', quit: 'Dormir a Clawd (salir)', settingsTitle: 'Configuración de Clawd' },
 };
 const t = () => TEXT[config.lang] || TEXT.en;
 try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG, 'utf8'))); } catch {}
 // In development Electron runs as electron.exe + this folder, so the login item needs both.
 const loginItem = { path: process.execPath, args: [app.getAppPath()] };
+const corner = () => { const { workArea: a } = screen.getPrimaryDisplay(); return [a.x + a.width - 340, a.y + a.height - 400]; };
 
 app.whenReady().then(() => {
-  const { workArea: a } = screen.getPrimaryDisplay();
   // Back where it was dragged last, unless that spot is no longer on any screen.
-  const [px, py] = Array.isArray(config.pos) ? config.pos : [];
-  const onScreen = Number.isInteger(px) && Number.isInteger(py) && screen.getAllDisplays().some(({ workArea: w }) =>
-    px + 160 >= w.x && px + 160 < w.x + w.width && py + 300 >= w.y && py + 300 < w.y + w.height); // Clawd sits near the window's bottom middle
+  const [x, y] = onScreen(config.pos, screen.getAllDisplays().map(d => d.workArea)) ? config.pos : corner();
   win = new BrowserWindow({
-    width: 320, height: 400, x: onScreen ? px : a.x + a.width - 340, y: onScreen ? py : a.y + a.height - 400,
+    width: 320, height: 400, x, y,
     transparent: true, frame: false, resizable: false, skipTaskbar: true, hasShadow: false,
     // nodeIntegration is fine here: the page is our own local file and all text is shown via textContent
     webPreferences: { nodeIntegration: true, contextIsolation: false },
@@ -46,16 +52,18 @@ app.whenReady().then(() => {
   win.setAlwaysOnTop(config.onTop, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true }); // renderer turns clicks back on over Clawd/bubble/input
   win.loadFile('clawd.html');
+  updateSprites();
 
   http.createServer((req, res) => {
     // Hooks and the channel never send an Origin header; browsers always do, so web pages can't use the bridge.
     if (req.headers.origin) { res.writeHead(403); return res.end(); }
     if (req.method === 'GET' && req.url === '/channel') return openChannel(req, res);
-    if (req.method !== 'POST' || !['/event', '/reply'].includes(req.url)) { res.writeHead(404); return res.end(); }
+    if (req.method !== 'POST' || !['/event', '/reply', '/permission'].includes(req.url)) { res.writeHead(404); return res.end(); }
     let body = '';
     req.on('data', c => { body += c; if (body.length > 5e6) req.destroy(); });
     req.on('end', () => {
       let msg; try { msg = JSON.parse(body); } catch { res.writeHead(400); return res.end(); }
+      if (req.url === '/permission') return askPermission(msg, res);
       res.end();
       if (req.url === '/reply') { if (msg.cwd) swallowStop = msg.cwd; return answer({ text: String(msg.text ?? '') }); }
       if (msg.hook_event_name === 'Stop' && swallowStop && msg.cwd === swallowStop) {
@@ -70,6 +78,38 @@ app.whenReady().then(() => {
   }).on('error', e => console.error(`Clawd bridge can't listen on ${PORT}:`, e.message))
     .listen(PORT, '127.0.0.1');
 });
+
+// Permission questions: approve.js waits on this request until you click Allow / Deny in Clawd, or until it times out.
+// An answer only ever goes back to the request that asked, so a fake request can't approve anything for Claude.
+function askPermission(msg, res) {
+  if (!config.approvals) return res.end('{}');
+  const id = ++permissionSeq;
+  permissions.set(id, res);
+  const timer = setTimeout(() => settlePermission(id, null), PERMISSION_MS);
+  res.on('close', () => { clearTimeout(timer); if (permissions.delete(id)) win.webContents.send('permission-done', id); });
+  win.webContents.send('permission', { id, ms: PERMISSION_MS, tool_name: msg.tool_name, tool_input: msg.tool_input,
+    cwd: msg.cwd, session_id: msg.session_id, clawd_pid: msg.clawd_pid });
+}
+function settlePermission(id, behavior) {
+  const res = permissions.get(id);
+  if (!res) return;
+  permissions.delete(id);
+  res.end(JSON.stringify({ behavior }));
+  win.webContents.send('permission-done', id);
+}
+ipcMain.on('permission-answer', (_, id, behavior) => settlePermission(id, ['allow', 'deny'].includes(behavior) ? behavior : null));
+
+// Re-extract the sprites when the Claude desktop app has updated (or on first run). Runs extract-sprites.js with Electron's own Node.
+function updateSprites() {
+  let out = '';
+  const p = spawn(process.execPath, [path.join(__dirname, 'extract-sprites.js'), '--if-changed'],
+    { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true });
+  p.stdout.on('data', d => out += d);
+  p.on('close', code => {
+    if (code === 0 && out.includes('Saved')) win.reload();            // new sprites: start over with them
+    else if (code !== 0) win.webContents.send('sprites-missing');      // no Claude app found; matters only without sprites.json
+  });
+}
 
 function openChannel(req, res) {
   const ch = { res, cwd: decodeURIComponent(req.headers['x-cwd'] || '') };
@@ -142,22 +182,39 @@ function runClaudeClawd() {
 }
 function openSettings() {
   if (settingsWin) return settingsWin.focus();
-  settingsWin = new BrowserWindow({ width: 340, height: 345, title: t().settingsTitle, resizable: false, autoHideMenuBar: true,
+  settingsWin = new BrowserWindow({ width: 340, height: 385, title: t().settingsTitle, resizable: false, autoHideMenuBar: true,
     backgroundColor: '#1e1e1c', webPreferences: { nodeIntegration: true, contextIsolation: false } });
   settingsWin.loadFile('settings.html');
   settingsWin.on('closed', () => { settingsWin = null; });
 }
+function showClawd() { win.show(); win.moveTop(); win.setAlwaysOnTop(config.onTop, 'screen-saver'); }
+function toCorner() { win.setPosition(...corner()); config.pos = null; save(); showClawd(); }
+
+// The same menu on right-click and on the tray icon; the tray's also has Show and Move back to the corner.
+const menu = fromTray => Menu.buildFromTemplate([
+  ...(fromTray ? [{ label: t().show, click: showClawd }, { label: t().corner, click: toCorner }, { type: 'separator' }] : []),
+  channels.length ? { label: t().talking(target().cwd), enabled: false } : { label: t().runClawd, click: runClaudeClawd },
+  ...(channels.length > 1 ? [{ label: t().talkTo, submenu: channels.map((c, i) =>
+    ({ label: `${i + 1}. ${c.cwd}`, type: 'radio', checked: c === target(), click: () => { chosen = c; } })) }] : []),
+  { label: t().history, click: () => { showClawd(); win.webContents.send('history'); } },
+  { label: t().stopWaiting, enabled: !!pending, click: () => answer({ error: t().stopped }) },
+  { type: 'separator' },
+  { label: t().settings, click: openSettings },
+  { label: t().quit, click: () => app.quit() },
+]);
 
 ipcMain.on('through', (_, v) => win.setIgnoreMouseEvents(v, { forward: true }));
 ipcMain.on('move', (_, dx, dy) => { const [x, y] = win.getPosition(); win.setPosition(x + dx, y + dy); });
 ipcMain.on('moved', () => { config.pos = win.getPosition(); save(); });
 ipcMain.on('focus', (_, pid) => focusTerminal(pid));
-ipcMain.on('menu', () => Menu.buildFromTemplate([
-  channels.length ? { label: t().talking(target().cwd), enabled: false } : { label: t().runClawd, click: runClaudeClawd },
-  ...(channels.length > 1 ? [{ label: t().talkTo, submenu: channels.map((c, i) =>
-    ({ label: `${i + 1}. ${c.cwd}`, type: 'radio', checked: c === target(), click: () => { chosen = c; } })) }] : []),
-  { label: t().stopWaiting, enabled: !!pending, click: () => answer({ error: t().stopped }) },
-  { type: 'separator' },
-  { label: t().settings, click: openSettings },
-  { label: t().quit, click: () => app.quit() },
-]).popup());
+ipcMain.on('menu', () => menu(false).popup());
+// The renderer draws Clawd waving and sends it over as the tray icon (the art comes from sprites.json).
+ipcMain.on('tray-icon', (_, dataUrl) => {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return;
+  const image = nativeImage.createFromDataURL(dataUrl);
+  if (tray) return tray.setImage(image);
+  tray = new Tray(image);
+  tray.setToolTip('Clawd');
+  tray.on('click', showClawd);
+  tray.on('right-click', () => tray.popUpContextMenu(menu(true)));
+});

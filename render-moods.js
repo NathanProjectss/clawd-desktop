@@ -4,9 +4,9 @@ const [spritesFile = path.join(__dirname, 'sprites.json'), outDir = path.join(__
 const S = JSON.parse(fs.readFileSync(spritesFile, 'utf8'));
 const MOODS = [ // [name, animation, frame] — frames picked mid-pose
   ['idle', 'LookingAroundEyesOnly', 10], ['thinking', 'Thinking', 12], ['coding', 'Laptop', 20],
-  ['idea', 'Lightbulb', 15], ['reading', 'Desktop', 40], ['searching', 'LookingAround', 12], ['working', 'Walking', 12], ['waiting', 'Waving', 6], ['happy', 'Excited', 12], ['sad', 'Disappointed', 30],
+  ['idea', 'Lightbulb', 15], ['reading', 'Desktop', 40], ['searching', 'LookingAround', 12], ['working', 'Walking', 12], ['helper', 'Running', 12], ['waiting', 'Waving', 6], ['happy', 'Excited', 12], ['sad', 'Disappointed', 30], ['dizzy', 'Dizzy', 14], ['facepalm', 'Facepalm', 10], ['tests', 'Confetti', 12],
   ['sleeping', 'Meditating', 30], ['party', 'BreakDancing', 40]];
-const K = 10, W = 52, H = 36; // 44x30 stage plus a margin
+const K = 10, W = 52, H = 40; // room for the tallest animation (Confetti, 37px) plus a margin
 function png(w, h, rgba) {
   const chunk = (t, d) => { const b = Buffer.alloc(8 + d.length + 4); b.writeUInt32BE(d.length); b.write(t, 4);
     d.copy(b, 8); b.writeUInt32BE(zlib.crc32(b.subarray(4, 8 + d.length)), 8 + d.length); return b; };
@@ -19,7 +19,7 @@ function png(w, h, rgba) {
 function stage(anim, f) {
   const s = S[anim], px = new Array(W * H).fill(null);
   [...s.frames[f]].forEach((c, i) => { if (c === '.') return;
-    const x = i % s.w + 26 - s.ax, y = (i / s.w | 0) + 33 - s.ay;
+    const x = i % s.w + 26 - s.ax, y = (i / s.w | 0) + 37 - s.ay;
     if (x >= 0 && y >= 0 && x < W && y < H) px[y * W + x] = s.palette[parseInt(c, 36)]; });
   return px;
 }

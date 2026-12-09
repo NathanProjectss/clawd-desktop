@@ -7,77 +7,88 @@
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
                font: 12px/1.35 ui-monospace, Consolas, monospace; }
   body { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 8px; box-sizing: border-box; }
-  #bubble, #input { width: max-content; max-width: 290px; box-sizing: border-box; margin-bottom: 8px; padding: 5px 9px; border-radius: 8px;
-                    background: #1e1e1cf0; color: #e8e6e3; border: 1px solid var(--clawd); font: inherit; }
+  #bubble, #input, #perm { width: max-content; max-width: 290px; box-sizing: border-box; margin-bottom: 8px; padding: 5px 9px; border-radius: 8px;
+                           background: #1e1e1cf0; color: #e8e6e3; border: 1px solid var(--clawd); font: inherit; }
   #bubble { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
   #bubble.long { display: block; white-space: pre-wrap; max-height: 190px; overflow-y: auto; user-select: text; }
   #bubble:empty { display: none; }
   #bubble.jump { cursor: pointer; }
+  #perm { width: 290px; word-break: break-word; }
+  #perm[hidden] { display: none; }
+  #perm .buttons { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  #perm button { font: inherit; border-radius: 5px; border: 1px solid #555; background: #2a2a28; color: inherit; padding: 2px 8px; cursor: pointer; }
+  #perm button:focus-visible { outline: 2px solid var(--clawd); }
+  #perm #allow { border-color: #5a9; } #perm #deny { border-color: #c66; }
   #input { width: 290px; resize: none; outline: none; }
   #input:focus { box-shadow: 0 0 0 2px #d7775766; }
   #clawd { width: 220px; image-rendering: pixelated; cursor: grab; }
 </style>
 </head>
 <body>
+<div id="perm" hidden role="alertdialog" aria-labelledby="permText">
+  <div id="permText"></div>
+  <div class="buttons"><button id="allow"></button><button id="deny"></button><button id="later"></button></div>
+</div>
 <div id="bubble" aria-live="polite"></div>
 <textarea id="input" rows="2" hidden aria-label="Talk to Clawd" placeholder="Talk to Clawd… (Enter to send, Esc to close)"></textarea>
 <canvas id="clawd" width="48" height="38" role="img" aria-label="Clawd. Click to talk, right-click for menu."></canvas>
 <script>
 const { ipcRenderer } = require('electron');
-// Clawd's animations from the Claude desktop app (see extract-sprites.js). Each mood plays its intro once,
-// repeats its loop, and plays its outro when Clawd moves on. Ranges are inclusive frame indexes.
 const fs = require('fs'), path = require('path');
-const SPRITES = JSON.parse(fs.readFileSync(path.join(__dirname, 'sprites.json'), 'utf8'));
+const { TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix } = require(path.join(__dirname, 'lib.js'));
+// Clawd's animations from the Claude desktop app (see extract-sprites.js; main.js re-extracts them when the app updates).
+// Each mood plays its intro once, repeats its loop, and plays its outro when Clawd moves on. Ranges are inclusive frame indexes.
+const spritesFile = path.join(__dirname, 'sprites.json');
+const SPRITES = fs.existsSync(spritesFile) ? JSON.parse(fs.readFileSync(spritesFile, 'utf8')) : null;
 const MOODS = {
   idle:     { s: 'LookingAroundEyesOnly', loop: [0, 41], rest: 60 },              // glance around, then rest ~5s
   working:  { s: 'Walking', intro: [0, 3], loop: [4, 24], outro: [25, 27] },
   reading:  { s: 'Desktop', intro: [0, 26], loop: [27, 75], outro: [76, 87] },     // at the computer, text appearing on screen
   searching:{ s: 'LookingAround', loop: [0, 30] },                                 // turning his head, scanning
+  helper:   { s: 'Running', intro: [0, 7], loop: [8, 19] },                        // off to send a helper agent
   thinking: { s: 'Thinking', intro: [0, 4], loop: [5, 36], outro: [37, 37] },     // hand on chin, thought bubble
   coding:   { s: 'Laptop', intro: [0, 15], loop: [16, 34], outro: [35, 42], loopFps: 20 }, // typing sped up
   waiting:  { s: 'Waving', loop: [0, 16] },
   happy:    { s: 'Excited', intro: [0, 22] },
   sad:      { s: 'Disappointed', intro: [0, 43] },
+  dizzy:    { s: 'Dizzy', intro: [0, 40] },                                       // 3 failures in a row
+  facepalm: { s: 'Facepalm', intro: [0, 34] },                                    // you denied a permission
+  tests:    { s: 'Confetti', intro: [0, 33] },                                    // a test run passed
   sleeping: { s: 'Meditating', loop: [0, 59] },                                   // eyes closed
   party:    { s: 'BreakDancing', intro: [0, 148] },                               // after a long task
 };
 const sprite = document.getElementById('clawd'), ctx = sprite.getContext('2d');
 const bubble = document.getElementById('bubble'), input = document.getElementById('input');
+const perm = document.getElementById('perm'), permText = document.getElementById('permText');
+const allowBtn = document.getElementById('allow'), denyBtn = document.getElementById('deny'), laterBtn = document.getElementById('later');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TOOL_MOODS = ['working', 'reading', 'searching', 'coding'];
+const TOOL_MOODS = ['working', 'reading', 'searching', 'helper', 'coding'];
 const range = (s, [a, b], fps) => Array.from({ length: b - a + 1 }, (_, i) => [s, a + i, fps]);
 const images = new Map();
 let current = MOODS.idle, queue = [], frame = [current.s, 0], lastEvent = 0, mood = 'idle', quietTimer = null;
-let asking = false, taskStart = 0, config = { narrate: true, lang: 'en' };
-const TEXT = {
-  en: { hi: 'Hi! Click me to talk.', thinking: s => `thinking… ${s}s`, onIt: 'On it!', failed: x => `${x} failed. Retrying…`,
-        needsYou: 'Claude needs you!', done: 'Done!', jump: 'Click to go to the terminal', noReply: '(no reply)', linked: d => `Linked to Claude Code in ${d}! Click me to talk.`,
-        reads: 'READS', writes: 'WRITES', edits: 'EDITS', runs: 'RUNS', searches: 'SEARCHES', browses: 'BROWSES', helper: 'SENDS A HELPER:', uses: 'USES',
-        input: 'Talk to Clawd', placeholder: 'Talk to Clawd… (Enter to send, Esc to close)', sprite: 'Clawd. Click to talk, right-click for menu.' },
-  es: { hi: '¡Hola! Haz clic para hablar.', thinking: s => `pensando… ${s}s`, onIt: '¡Manos a la obra!', failed: x => `${x} falló. Reintentando…`,
-        needsYou: '¡Claude te necesita!', done: '¡Listo!', jump: 'Haz clic para ir a la terminal', noReply: '(sin respuesta)', linked: d => `¡Conectado a Claude Code en ${d}! Haz clic para hablar.`,
-        reads: 'LEE', writes: 'ESCRIBE', edits: 'EDITA', runs: 'EJECUTA', searches: 'BUSCA', browses: 'NAVEGA', helper: 'ENVÍA UN AYUDANTE:', uses: 'USA',
-        input: 'Habla con Clawd', placeholder: 'Habla con Clawd… (Enter para enviar, Esc para cerrar)', sprite: 'Clawd. Clic para hablar, clic derecho para el menú.' },
-};
+let asking = false, taskStart = 0, failStreak = 0, config = { narrate: true, lang: 'en' };
+const sessions = new Map(); // session_id -> last time it sent an event; for the "[project]" prefix
 const t = () => TEXT[config.lang] || TEXT.en;
 const applyConfig = c => { config = c; sprite.style.width = c.size * sprite.width / 44 + 'px';
-  input.placeholder = t().placeholder; input.setAttribute('aria-label', t().input); sprite.setAttribute('aria-label', t().sprite); };
-ipcRenderer.invoke('config:get').then(c => { applyConfig(c); say('waiting', t().hi, 5000); });
+  input.placeholder = t().placeholder; input.setAttribute('aria-label', t().input); sprite.setAttribute('aria-label', t().sprite);
+  allowBtn.textContent = t().allow; denyBtn.textContent = t().deny; showPermission(); };
+ipcRenderer.invoke('config:get').then(c => { applyConfig(c); if (SPRITES) say('waiting', t().hi, 5000); else say('thinking', t().noSprites); });
 ipcRenderer.on('config', (_, c) => applyConfig(c));
+ipcRenderer.on('sprites-missing', () => SPRITES || say('sad', t().noApp));
 
-function draw([name, i]) {
+function draw([name, i], c = ctx, x = 24, y = sprite.height) {
   const s = SPRITES[name], key = name + i;
   if (!images.has(key)) {
-    const img = ctx.createImageData(s.w, s.h);
-    [...s.frames[i]].forEach((c, p) => {
-      if (c === '.') return;
-      const hex = s.palette[parseInt(c, 36)];
+    const img = c.createImageData(s.w, s.h);
+    [...s.frames[i]].forEach((ch, p) => {
+      if (ch === '.') return;
+      const hex = s.palette[parseInt(ch, 36)];
       img.data.set([1, 3, 5].map(o => parseInt(hex.slice(o, o + 2), 16)).concat(255), p * 4);
     });
     images.set(key, img);
   }
-  ctx.clearRect(0, 0, sprite.width, sprite.height);
-  ctx.putImageData(images.get(key), 24 - s.ax, sprite.height - s.ay); // feet stay on the same spot in every animation
+  c.clearRect(0, 0, c.canvas.width, c.canvas.height);
+  c.putImageData(images.get(key), x - s.ax, y - s.ay); // feet stay on the same spot in every animation
 }
 function step() {
   if (!queue.length && current.loop && !reduceMotion)
@@ -110,39 +121,42 @@ setInterval(() => { const s = (Date.now() - lastEvent) / 1000 | 0;
   if ([...TOOL_MOODS, 'thinking'].includes(mood) && s >= 15) { setMood('thinking'); bubble.textContent = t().thinking(s); }
   if (mood === 'idle' && s >= 180) setMood('sleeping'); // nothing for 3 minutes: nap
 }, 1000);
-step();
+if (SPRITES) { step(); makeTrayIcon(); }
 
-const short = (s, n = 60) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
-const base = p => String(p ?? '').split(/[\\/]/).pop();
-function describe(tool, i = {}) {
-  switch (tool) {
-    case 'Read': return `${t().reads} ${base(i.file_path)}`;
-    case 'Write': return `${t().writes} ${base(i.file_path)}`;
-    case 'Edit': case 'MultiEdit': case 'NotebookEdit': return `${t().edits} ${base(i.file_path || i.notebook_path)}`;
-    case 'Bash': case 'PowerShell': return `${t().runs} ${short(i.command, 50)}`;
-    case 'Grep': case 'Glob': return `${t().searches} ${short(i.pattern, 40)}`;
-    case 'WebFetch': case 'WebSearch': return `${t().browses} ${short(i.url || i.query, 40)}`;
-    case 'Agent': case 'Task': return `${t().helper} ${short(i.description, 40)}`;
-    default: return `${t().uses} ${short(tool, 40)}`;
-  }
+// Tray icon: Clawd waving, cropped to his drawn pixels and centred in 32x32.
+function makeTrayIcon() {
+  const s = SPRITES.Waving, f = s.frames[6];
+  let x0 = s.w, y0 = s.h, x1 = 0, y1 = 0;
+  [...f].forEach((ch, p) => { if (ch === '.') return; const x = p % s.w, y = p / s.w | 0;
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); });
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d');
+  draw(['Waving', 6], g, s.ax, s.ay); // sprite's top-left at (0,0), then shift so the drawn part is centred
+  const img = g.getImageData(0, 0, 32, 32); g.clearRect(0, 0, 32, 32);
+  g.putImageData(img, ((32 - (x1 - x0 + 1)) >> 1) - x0, ((32 - (y1 - y0 + 1)) >> 1) - y0);
+  ipcRenderer.send('tray-icon', c.toDataURL('image/png'));
 }
 
-const CODING = /^(Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell)$/; // tools that get the laptop out
-const READING = /^(Read|NotebookRead|WebFetch|WebSearch)$/, SEARCHING = /^(Grep|Glob|LS|ToolSearch)$/;
-const toolMood = tool => CODING.test(tool) ? 'coding' : READING.test(tool) ? 'reading' : SEARCHING.test(tool) ? 'searching' : 'working';
+// "[project] " in front of narration while two or more Claude Code sessions are busy.
+const prefix = e => { if (e.session_id) sessions.set(e.session_id, Date.now()); return projectPrefix(sessions, e.cwd, Date.now()); };
+
 ipcRenderer.on('said', (_, text) => asking || say('happy', text, 90000, true));
 ipcRenderer.on('linked', (_, cwd) => say('waiting', t().linked(base(cwd)), 6000));
 ipcRenderer.on('event', (_, e) => {
   if (!config.narrate) return;
+  const p = prefix(e);
   switch (e.hook_event_name) {
-    case 'UserPromptSubmit': taskStart = Date.now(); return say('thinking', `${t().onIt} "${short(e.prompt, 50)}"`);
+    case 'UserPromptSubmit': taskStart = Date.now(); failStreak = 0; return say('thinking', `${p}${t().onIt} "${short(e.prompt, 50)}"`);
     case 'PreToolUse': if (e.tool_name === 'mcp__clawd__reply') return; // that's Claude talking to us
-      return say(toolMood(e.tool_name), describe(e.tool_name, e.tool_input));
-    case 'PostToolUseFailure': return say('sad', t().failed(e.tool_name));
-    case 'Notification': say('waiting', short(e.message, 120) || t().needsYou); return jumpTo(e.clawd_pid);
+      return say(toolMood(e.tool_name), p + describe(t(), e.tool_name, e.tool_input));
+    case 'PostToolUse': failStreak = 0; // only installed for Bash/PowerShell, to spot passing test runs
+      if (isTestCommand(e.tool_input?.command)) say('tests', p + t().testsPassed, 6000);
+      return;
+    case 'PostToolUseFailure': return ++failStreak >= 3 ? say('dizzy', p + t().dizzy) : say('sad', p + t().failed(e.tool_name));
+    case 'Notification': say('waiting', p + (short(e.message, 120) || t().needsYou)); return jumpTo(e.clawd_pid);
     case 'Stop': {
-      const big = taskStart && Date.now() - taskStart > 120000; taskStart = 0; // 2+ minute task: break-dance
-      say(big ? 'party' : 'happy', e.last_assistant_message ? `${t().done} ${short(e.last_assistant_message, 110)}` : t().done, 12000);
+      const big = taskStart && Date.now() - taskStart > 120000; taskStart = 0; failStreak = 0; // 2+ minute task: break-dance
+      say(big ? 'party' : 'happy', p + (e.last_assistant_message ? `${t().done} ${short(e.last_assistant_message, 110)}` : t().done), 12000);
       return jumpTo(e.clawd_pid);
     }
   }
@@ -151,10 +165,49 @@ ipcRenderer.on('event', (_, e) => {
 function jumpTo(pid) { if (!pid) return; bubble.dataset.pid = pid; bubble.classList.add('jump'); bubble.title = t().jump; }
 bubble.onclick = () => bubble.dataset.pid && ipcRenderer.send('focus', Number(bubble.dataset.pid));
 
+// Permission questions (approve.js): Allow / Deny here, or leave it and Claude asks in the terminal when time runs out.
+const asks = []; // waiting questions, oldest first; the first one is shown
+let countdown = null;
+ipcRenderer.on('permission', (_, q) => { asks.push({ ...q, until: Date.now() + q.ms, p: prefix(q) }); showPermission(); });
+ipcRenderer.on('permission-done', (_, id) => {
+  const i = asks.findIndex(q => q.id === id);
+  if (i >= 0) asks.splice(i, 1);
+  showPermission();
+});
+function showPermission() {
+  clearInterval(countdown);
+  const q = asks[0];
+  perm.hidden = !q;
+  if (!q) return;
+  if (mood !== 'waiting') say('waiting');
+  permText.textContent = q.p + t().permAsk(q.tool_name, describe(t(), q.tool_name, q.tool_input));
+  const tick = () => { laterBtn.textContent = t().inTerminal(Math.max(0, Math.ceil((q.until - Date.now()) / 1000))); };
+  tick(); countdown = setInterval(tick, 1000);
+}
+function answerPermission(behavior) {
+  const q = asks[0]; if (!q) return;
+  ipcRenderer.send('permission-answer', q.id, behavior);
+  if (behavior === 'deny') say('facepalm', t().denied, 5000);
+  if (behavior === null) ipcRenderer.send('focus', q.clawd_pid); // answer in the terminal: bring it forward
+}
+allowBtn.onclick = () => answerPermission('allow');
+denyBtn.onclick = () => answerPermission('deny');
+laterBtn.onclick = () => answerPermission(null);
+
 // Chat: click Clawd, type, Enter. It goes to the linked Claude Code terminal session (channel.js) and the reply shows here.
-function openInput(open) { input.hidden = !open; if (open) input.focus(); }
+// ↑ / ↓ bring back earlier messages; "Chat history" in the menu shows the last answers.
+// shortcut: history lives in memory only, so it's empty again after a restart.
+const chat = [];   // { q, a } for the last 10 exchanges
+let recall = 0;    // position while browsing earlier messages with ↑ / ↓
+function openInput(open) { input.hidden = !open; recall = chat.length; if (open) input.focus(); }
 input.onkeydown = async e => {
   if (e.key === 'Escape') return openInput(false);
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !input.value.includes('\n') && chat.length) {
+    e.preventDefault();
+    recall = Math.max(0, Math.min(chat.length, recall + (e.key === 'ArrowUp' ? -1 : 1)));
+    input.value = chat[recall]?.q ?? '';
+    return;
+  }
   if (e.key !== 'Enter' || e.shiftKey) return;
   e.preventDefault();
   const q = input.value.trim(); if (!q || asking) return;
@@ -162,9 +215,16 @@ input.onkeydown = async e => {
   say('thinking');
   const r = await ipcRenderer.invoke('ask', q);
   asking = false;
+  const a = r.error || r.text || t().noReply;
+  chat.push({ q, a }); if (chat.length > 10) chat.shift();
   if (r.error) say('sad', r.error, 8000);
-  else say(r.failed ? 'sad' : 'happy', r.text || t().noReply, 90000, true);
+  else say(r.failed ? 'sad' : 'happy', a, 90000, true);
 };
+ipcRenderer.on('history', () => {
+  if (!chat.length) return say('waiting', t().historyEmpty, 5000);
+  say('waiting', chat.map(x => `${t().you}: ${x.q}\nClawd: ${x.a}`).join('\n\n'), 60000, true);
+  bubble.scrollTop = bubble.scrollHeight; // newest at the bottom
+});
 
 // Clicks pass through the empty parts of the window to whatever is behind it.
 let through = true;
