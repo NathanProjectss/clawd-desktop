@@ -30,11 +30,21 @@ Una pequeña mascota de escritorio para Claude Code en Windows. Clawd, la mascot
 ## Requisitos
 
 - Windows 10 u 11
-- [Node.js](https://nodejs.org) 20 o más reciente
+- [Node.js](https://nodejs.org) 20 o más reciente (Claude Code ejecuta los hooks de Clawd con él, también con el instalador)
 - [Claude Code](https://code.claude.com)
 - La [app de escritorio de Claude](https://claude.ai/download). Los sprites de Clawd se leen de ella (ver abajo).
 
 ## Instalación
+
+1. Descarga `Clawd-Setup-<versión>.exe` desde [Releases](https://github.com/NathanProjectss/clawd-desktop/releases) y ejecútalo. No está firmado, así que Windows puede decir "Windows protegió su PC": haz clic en **Más información** y luego en **Ejecutar de todas formas**.
+2. Clawd se inicia solo. En su primer inicio obtiene sus sprites de tu app de escritorio de Claude y se conecta a Claude Code (tus otros hooks se mantienen y antes se hace una copia de `~/.claude/settings.json`).
+3. Reinicia las sesiones de Claude Code abiertas para que carguen los hooks.
+
+Se instala solo para tu usuario (no necesita administrador), con accesos directos en el menú Inicio y el escritorio. Para quitar a Clawd, desinstálalo desde **Configuración → Aplicaciones**; eso también quita sus hooks de Claude Code. Tu configuración y sus sprites quedan en `%APPDATA%\clawd-desktop`; borra esa carpeta si también quieres eliminarlos.
+
+Para crear el instalador tú mismo: `npm install`, `npm run sprites` y luego `npm run dist`. Queda en `dist/`.
+
+## Ejecutar desde el código
 
 ```sh
 git clone https://github.com/NathanProjectss/clawd-desktop
@@ -45,6 +55,8 @@ npm run hooks:install  # permite que Claude Code le diga a Clawd lo que está ha
 npm run shortcut       # opcional: un icono de Clawd en tu escritorio para abrirlo
 npm start
 ```
+
+Usa el instalador o la copia del código, no los dos: el que se inicia último apunta los hooks de Claude Code hacia sí mismo.
 
 ## Cómo obtener los sprites
 
@@ -71,7 +83,7 @@ Clawd comprueba si la app de Claude se actualizó cada vez que se inicia y vuelv
 - **Haz clic en el globo de "¡Listo!" o "¡Claude te necesita!"** para traer al frente la terminal de esa sesión.
 - **¿Dos o más terminales conectadas?** Haz clic derecho en Clawd y usa **¿Con qué terminal hablar?** para elegir una. Si no, habla con la más reciente.
 - **Historial del chat:** en el cuadro de chat, ↑ y ↓ recuperan tus mensajes anteriores. **Historial del chat** en el menú muestra las últimas 10 respuestas. El historial se borra cuando Clawd se reinicia.
-- **Icono en la bandeja:** un pequeño Clawd junto al reloj. Haz clic para traer a Clawd al frente; clic derecho para el menú y **Devolver a Clawd a la esquina**.
+- **Icono en la bandeja:** un pequeño Clawd en el área de notificaciones de la barra de tareas. Haz clic para traer a Clawd al frente; clic derecho para el menú y **Devolver a Clawd a la esquina**. Windows 11 esconde los iconos nuevos detrás de la flecha **^** al principio. Para tener a Clawd junto al reloj, arrastra su icono desde el panel **^** a la barra de tareas, o actívalo en **Configuración → Personalización → Barra de tareas → Otros iconos de la bandeja del sistema** (aparece como **Clawd** si está instalado, o **Electron** si lo ejecutas desde el código).
 - **Arrastra** a Clawd para moverlo; recuerda el lugar. **Haz clic derecho** en él para ver el menú, **Configuración…** (idioma: inglés o español, tamaño, narración, preguntas de permisos, siempre visible, iniciar con Windows) y salir.
 
 ## Cómo funciona
@@ -97,7 +109,7 @@ Clawd comprueba si la app de Claude se actualizó cada vez que se inicia y vuelv
 npm run hooks:uninstall
 ```
 
-Esto quita los hooks y el comando `claude-clawd`. Tus otros hooks no se tocan.
+Para la copia del código: esto quita los hooks y el comando `claude-clawd`. Tus otros hooks no se tocan. (¿Lo instalaste? Desinstálalo desde **Configuración → Aplicaciones**.)
 
 ---
 

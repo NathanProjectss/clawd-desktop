@@ -38,7 +38,7 @@ const fs = require('fs'), path = require('path');
 const { TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix } = require(path.join(__dirname, 'lib.js'));
 // Clawd's animations from the Claude desktop app (see extract-sprites.js; main.js re-extracts them when the app updates).
 // Each mood plays its intro once, repeats its loop, and plays its outro when Clawd moves on. Ranges are inclusive frame indexes.
-const spritesFile = path.join(__dirname, 'sprites.json');
+const spritesFile = path.join(ipcRenderer.sendSync('data-dir'), 'sprites.json');
 const SPRITES = fs.existsSync(spritesFile) ? JSON.parse(fs.readFileSync(spritesFile, 'utf8')) : null;
 const MOODS = {
   idle:     { s: 'LookingAroundEyesOnly', loop: [0, 41], rest: 60 },              // glance around, then rest ~5s

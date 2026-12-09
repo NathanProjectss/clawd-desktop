@@ -3,3 +3,5 @@ sprites.json
 clawd-mcp.json
 clawd.ico
 sprites-source.json
+dist/
+build/icon.ico

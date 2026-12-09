@@ -10,10 +10,56 @@
     "sprites": "node extract-sprites.js",
     "shortcut": "node make-shortcut.js",
     "moods": "node render-moods.js",
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "dist": "node make-shortcut.js --icon build/icon.ico && electron-builder --win nsis"
   },
   "devDependencies": {
-    "electron": "^45.6.1"
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "description": "Clawd, the Claude Code mascot, as a desktop pet that narrates and chats with Claude Code",
+  "author": "NathanProjectss",
+  "build": {
+    "appId": "io.github.nathanprojectss.clawd",
+    "productName": "Clawd",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "clawd.html",
+      "settings.html",
+      "lib.js",
+      "hook.js",
+      "approve.js",
+      "channel.js",
+      "install-hooks.js",
+      "extract-sprites.js",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "hook.js",
+      "approve.js",
+      "lib.js",
+      "channel.js",
+      "extract-sprites.js"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Clawd",
+      "runAfterFinish": true,
+      "include": "build/installer.nsh",
+      "artifactName": "Clawd-Setup-${version}.exe"
+    }
+  }
 }
