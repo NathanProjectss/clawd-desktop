@@ -9,7 +9,8 @@
     "hooks:uninstall": "node install-hooks.js --uninstall",
     "sprites": "node extract-sprites.js",
     "shortcut": "node make-shortcut.js",
-    "moods": "node render-moods.js"
+    "moods": "node render-moods.js",
+    "test": "node --test test/"
   },
   "devDependencies": {
     "electron": "^45.6.1"

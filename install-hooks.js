@@ -1,16 +1,24 @@
-// Adds (or with --uninstall removes) Clawd's hook in ~/.claude/settings.json. Keeps everyone else's hooks; writes a backup first.
+// Adds (or with --uninstall removes) Clawd's hooks in ~/.claude/settings.json. Keeps everyone else's hooks; writes a backup first.
 const fs = require('fs'), path = require('path'), os = require('os');
 const file = path.join(os.homedir(), '.claude', 'settings.json');
-const cmd = `node "${path.join(__dirname, 'hook.js').replace(/\\/g, '/')}"`;
-const EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUseFailure', 'Notification', 'Stop'];
+const node = f => `node "${path.join(__dirname, f).replace(/\\/g, '/')}"`;
+const cmd = node('hook.js'), approveCmd = node('approve.js');
+const narrate = { type: 'command', command: cmd, timeout: 10, async: true };
+const HOOKS = {
+  UserPromptSubmit: { hooks: [narrate] }, PreToolUse: { hooks: [narrate] }, PostToolUseFailure: { hooks: [narrate] },
+  Notification: { hooks: [narrate] }, Stop: { hooks: [narrate] },
+  PostToolUse: { matcher: 'Bash|PowerShell', hooks: [narrate] }, // only to spot passing test runs
+  // Waits for your Allow / Deny click (up to 25s), so it can't be async.
+  PermissionRequest: { hooks: [{ type: 'command', command: approveCmd, timeout: 30 }] },
+};
 const uninstall = process.argv.includes('--uninstall');
 
 const settings = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 if (fs.existsSync(file)) fs.copyFileSync(file, file + '.clawd-backup');
 settings.hooks ??= {};
-for (const ev of EVENTS) {
-  const list = (settings.hooks[ev] || []).filter(m => !m.hooks?.some(h => h.command === cmd));
-  if (!uninstall) list.push({ hooks: [{ type: 'command', command: cmd, timeout: 10, async: true }] });
+for (const ev of new Set([...Object.keys(HOOKS), ...Object.keys(settings.hooks)])) {
+  const list = (settings.hooks[ev] || []).filter(m => !m.hooks?.some(h => h.command === cmd || h.command === approveCmd));
+  if (!uninstall && HOOKS[ev]) list.push(HOOKS[ev]);
   if (list.length) settings.hooks[ev] = list; else delete settings.hooks[ev];
 }
 fs.mkdirSync(path.dirname(file), { recursive: true });

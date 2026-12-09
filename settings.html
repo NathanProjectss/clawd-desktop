@@ -23,6 +23,7 @@
     <option value="220" data-t="normal"></option><option value="264" data-t="large"></option></select>
 </label>
 <label><span data-t="narrate"></span> <input type="checkbox" id="narrate"></label>
+<label><span data-t="approvals"></span> <input type="checkbox" id="approvals"></label>
 <label><span data-t="onTop"></span> <input type="checkbox" id="onTop"></label>
 <label><span data-t="startup"></span> <input type="checkbox" id="startup"></label>
 <p data-t="note"></p>
@@ -30,9 +31,9 @@
 const { ipcRenderer } = require('electron');
 const TEXT = {
   en: { title: 'Clawd settings', lang: 'Language', size: 'Size', small: 'Small', medium: 'Medium', normal: 'Normal', large: 'Large',
-        narrate: 'Narrate Claude Code activity', onTop: 'Always on top', startup: 'Start with Windows', note: 'Changes apply right away.' },
+        narrate: 'Narrate Claude Code activity', approvals: 'Approve permissions from Clawd', onTop: 'Always on top', startup: 'Start with Windows', note: 'Changes apply right away.' },
   es: { title: 'Configuración de Clawd', lang: 'Idioma', size: 'Tamaño', small: 'Pequeño', medium: 'Mediano', normal: 'Normal', large: 'Grande',
-        narrate: 'Narrar la actividad de Claude Code', onTop: 'Siempre visible', startup: 'Iniciar con Windows', note: 'Los cambios se aplican al instante.' },
+        narrate: 'Narrar la actividad de Claude Code', approvals: 'Aprobar permisos desde Clawd', onTop: 'Siempre visible', startup: 'Iniciar con Windows', note: 'Los cambios se aplican al instante.' },
 };
 function translate(lang) {
   const t = TEXT[lang] || TEXT.en;

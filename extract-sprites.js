@@ -1,7 +1,9 @@
 // Pulls Clawd's sprite animations out of your installed Claude desktop app into sprites.json.
 // The art is Anthropic's, so it's read from your own install rather than shipped with this project.
-// Usage: node extract-sprites.js [path to Claude's app.asar]
+// Usage: node extract-sprites.js [--if-changed] [path to Claude's app.asar]
+//   --if-changed: do nothing if the app hasn't changed since the last run (Clawd runs this on every start).
 const fs = require('fs'), path = require('path'), vm = require('vm');
+process.noAsar = true; // under Electron's Node (Clawd runs it that way), read app.asar as a plain file, not as a folder
 
 function findAsar() {
   // Store install: WindowsApps can't be listed, so ask Windows where the package lives.
@@ -32,7 +34,13 @@ function readFromAsar(file, test) {
   return hits.map(v => { const b = Buffer.alloc(v.size); fs.readSync(fd, b, 0, v.size, base + Number(v.offset)); return b.toString('utf8'); });
 }
 
-const asar = process.argv[2] || findAsar();
+const args = process.argv.slice(2), ifChanged = args.includes('--if-changed');
+const asar = args.find(a => !a.startsWith('--')) || findAsar();
+const sourceFile = path.join(__dirname, 'sprites-source.json');
+const st = fs.statSync(asar), source = JSON.stringify({ asar, size: st.size, mtimeMs: st.mtimeMs });
+if (ifChanged && fs.existsSync(path.join(__dirname, 'sprites.json')) && fs.existsSync(sourceFile) && fs.readFileSync(sourceFile, 'utf8') === source) {
+  console.log('Sprites are up to date.'); process.exit(0);
+}
 const src = readFromAsar(asar, p => /clawdQuestEngine.*\.js$/.test(p)).find(s => s.includes('standMatch'));
 if (!src) throw new Error('No Clawd sprite table in ' + asar + ' (the app may have changed).');
 // The table is a plain object literal ending right before its decoder function.
@@ -54,4 +62,5 @@ for (const [name, t] of Object.entries(table)) {
   out[name] = { w: t.w, h: t.h, fps: t.fps, palette: t.palette, ax: a[0] + a[2] / 2, ay: a[1] + a[3], frames };
 }
 fs.writeFileSync(path.join(__dirname, 'sprites.json'), JSON.stringify(out));
+fs.writeFileSync(sourceFile, source);
 console.log(`Saved ${Object.keys(out).length} Clawd animations to sprites.json from ${asar}`);
