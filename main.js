@@ -5,9 +5,16 @@
 const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen } = require('electron');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const { onScreen } = require('./lib');
+const { install } = require('./install-hooks');
 const PORT = 3939;
 const PERMISSION_MS = 22000; // how long Clawd waits for your click before Claude asks in the terminal
-if (!app.requestSingleInstanceLock()) app.exit(); // one Clawd at a time (the bridge port is shared)
+// Installed with the setup program: hook scripts are unpacked next to the app archive (Claude Code runs them with node),
+// and sprites / chat config go to %APPDATA%\clawd-desktop because the install folder isn't ours to write. From source: this folder.
+const CODE = __dirname.replace(/app\.asar$/, 'app.asar.unpacked');
+const DATA = app.isPackaged ? app.getPath('userData') : __dirname;
+// The uninstaller runs Clawd.exe --uninstall-hooks to take Clawd's hooks out of Claude Code's settings.
+if (process.argv.includes('--uninstall-hooks')) { try { install({ uninstall: true, codeDir: CODE, dataDir: DATA }); } catch {} app.exit(0); }
+else if (!app.requestSingleInstanceLock()) app.exit(); // one Clawd at a time (the bridge port is shared)
 let win, tray, settingsWin = null;
 const channels = []; // open streams from linked terminal sessions: { res, cwd }; the newest one gets the chat
 let pending = null;  // { resolve, cwd } while waiting for Claude's answer
@@ -36,8 +43,8 @@ const TEXT = {
 };
 const t = () => TEXT[config.lang] || TEXT.en;
 try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG, 'utf8'))); } catch {}
-// In development Electron runs as electron.exe + this folder, so the login item needs both.
-const loginItem = { path: process.execPath, args: [app.getAppPath()] };
+// From source Electron runs as electron.exe + this folder, so the login item needs both; installed, Clawd.exe is enough.
+const loginItem = app.isPackaged ? { path: process.execPath } : { path: process.execPath, args: [app.getAppPath()] };
 const corner = () => { const { workArea: a } = screen.getPrimaryDisplay(); return [a.x + a.width - 340, a.y + a.height - 400]; };
 
 app.whenReady().then(() => {
@@ -53,6 +60,8 @@ app.whenReady().then(() => {
   win.setIgnoreMouseEvents(true, { forward: true }); // renderer turns clicks back on over Clawd/bubble/input
   win.loadFile('clawd.html');
   updateSprites();
+  // Installed: connect to Claude Code by itself (only writes when the hooks are missing or point elsewhere). From source: npm run hooks:install.
+  if (app.isPackaged) try { install({ codeDir: CODE, dataDir: DATA }); } catch (e) { console.error('Could not add Clawd\'s hooks:', e.message); }
 
   http.createServer((req, res) => {
     // Hooks and the channel never send an Origin header; browsers always do, so web pages can't use the bridge.
@@ -102,7 +111,7 @@ ipcMain.on('permission-answer', (_, id, behavior) => settlePermission(id, ['allo
 // Re-extract the sprites when the Claude desktop app has updated (or on first run). Runs extract-sprites.js with Electron's own Node.
 function updateSprites() {
   let out = '';
-  const p = spawn(process.execPath, [path.join(__dirname, 'extract-sprites.js'), '--if-changed'],
+  const p = spawn(process.execPath, [path.join(CODE, 'extract-sprites.js'), '--if-changed', '--out', DATA],
     { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, windowsHide: true });
   p.stdout.on('data', d => out += d);
   p.on('close', code => {
@@ -203,6 +212,7 @@ const menu = fromTray => Menu.buildFromTemplate([
   { label: t().quit, click: () => app.quit() },
 ]);
 
+ipcMain.on('data-dir', e => { e.returnValue = DATA; });
 ipcMain.on('through', (_, v) => win.setIgnoreMouseEvents(v, { forward: true }));
 ipcMain.on('move', (_, dx, dy) => { const [x, y] = win.getPosition(); win.setPosition(x + dx, y + dy); });
 ipcMain.on('moved', () => { config.pos = win.getPosition(); save(); });

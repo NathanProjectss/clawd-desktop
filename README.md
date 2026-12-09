@@ -30,11 +30,21 @@ A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, s
 ## Requirements
 
 - Windows 10 or 11
-- [Node.js](https://nodejs.org) 20 or newer
+- [Node.js](https://nodejs.org) 20 or newer (Claude Code runs Clawd's hooks with it, even with the installer)
 - [Claude Code](https://code.claude.com)
 - The [Claude desktop app](https://claude.ai/download). Clawd's sprites are read from it (see below).
 
-## Setup
+## Install
+
+1. Download `Clawd-Setup-<version>.exe` from [Releases](https://github.com/NathanProjectss/clawd-desktop/releases) and run it. It isn't signed, so Windows may say "Windows protected your PC": click **More info**, then **Run anyway**.
+2. Clawd starts by himself. On his first start he gets his sprites from your Claude desktop app and connects to Claude Code (your other hooks are kept, and `~/.claude/settings.json` is backed up first).
+3. Restart any open Claude Code sessions so they pick up the hooks.
+
+It installs for your user only (no admin needed), with Start menu and desktop shortcuts. To remove Clawd, uninstall it from **Settings → Apps**; that also takes his hooks out of Claude Code. Your settings and sprites stay in `%APPDATA%\clawd-desktop`; delete that folder if you want them gone too.
+
+To build the installer yourself: `npm install`, `npm run sprites`, then `npm run dist`. It ends up in `dist/`.
+
+## Run from source
 
 ```sh
 git clone https://github.com/NathanProjectss/clawd-desktop
@@ -45,6 +55,8 @@ npm run hooks:install  # let Claude Code tell Clawd what it's doing
 npm run shortcut       # optional: a Clawd icon on your desktop to open him
 npm start
 ```
+
+Use either the installer or the source copy: whichever starts last points Claude Code's hooks at itself.
 
 ## Getting the sprites
 
@@ -71,7 +83,7 @@ Clawd checks for a Claude app update every time he starts and re-extracts the sp
 - **Click the "Done!" or "Claude needs you" bubble** to bring that session's terminal to the front.
 - **Two or more linked terminals?** Right-click Clawd and use **Talk to which terminal?** to pick one. Otherwise he talks to the newest.
 - **Chat history:** in the chat box, ↑ and ↓ bring back your earlier messages. **Chat history** in the menu shows the last 10 answers. History is cleared when Clawd restarts.
-- **Tray icon:** a small Clawd next to the clock. Click it to bring Clawd to the front; right-click it for the menu and **Move Clawd back to the corner**.
+- **Tray icon:** a small Clawd in the taskbar's notification area. Click it to bring Clawd to the front; right-click it for the menu and **Move Clawd back to the corner**. Windows 11 hides new tray icons behind the **^** arrow at first. To keep Clawd next to the clock, drag his icon out of the **^** panel onto the taskbar, or turn him on in **Settings → Personalization → Taskbar → Other system tray icons** (he's listed as **Clawd** when installed, or **Electron** when run from source).
 - **Drag** Clawd to move him; he remembers the spot. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, permission questions, always on top, start with Windows), and quit.
 
 ## How it works
@@ -97,7 +109,7 @@ Clawd checks for a Claude app update every time he starts and re-extracts the sp
 npm run hooks:uninstall
 ```
 
-This removes the hooks and the `claude-clawd` command. Your other hooks are left alone.
+For the source copy: this removes the hooks and the `claude-clawd` command. Your other hooks are left alone. (Installed? Uninstall from **Settings → Apps** instead.)
 
 ---
 
