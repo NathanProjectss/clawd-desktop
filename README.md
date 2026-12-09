@@ -4,6 +4,20 @@ A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, s
 
 Inspired by [capri-desktop](https://github.com/mochiiwuff/capri-desktop).
 
+## Moods
+
+![Clawd in every mood](docs/clawd-all-moods.png)
+
+| | Mood | When |
+|---|---|---|
+| <img src="docs/clawd-idle.png" width="120" alt="Clawd idle"> | **Idle** | nothing happening |
+| <img src="docs/clawd-thinking.png" width="120" alt="Clawd thinking"> | **Thinking** | you sent a prompt, or Claude is quiet mid-task |
+| <img src="docs/clawd-coding.png" width="120" alt="Clawd coding"> | **Coding** | editing files or running commands |
+| <img src="docs/clawd-working.png" width="120" alt="Clawd working"> | **Working** | reading, searching, browsing |
+| <img src="docs/clawd-waiting.png" width="120" alt="Clawd waiting"> | **Waiting** | Claude needs you |
+| <img src="docs/clawd-happy.png" width="120" alt="Clawd happy"> | **Happy** | task done |
+| <img src="docs/clawd-sad.png" width="120" alt="Clawd sad"> | **Sad** | a tool failed |
+
 ## Requirements
 
 - Windows 10 or 11
@@ -14,18 +28,18 @@ Inspired by [capri-desktop](https://github.com/mochiiwuff/capri-desktop).
 ## Setup
 
 ```sh
-git clone https://github.com/nathanskaoh/clawd-desktop
+git clone https://github.com/NathanProjectss/clawd-desktop
 cd clawd-desktop
 npm install
 npm run sprites        # get Clawd's sprites from your Claude desktop app
 npm run hooks:install  # let Claude Code tell Clawd what it's doing
-npm run shortcut     # optional: a Clawd icon on your desktop to open him
+npm run shortcut       # optional: a Clawd icon on your desktop to open him
 npm start
 ```
 
 ## Getting the sprites
 
-This repo doesn't include Clawd's artwork. It belongs to Anthropic and ships inside the Claude desktop app, so you extract it from your own install:
+Apart from the preview pictures above, this repo doesn't include Clawd's artwork. It belongs to Anthropic and ships inside the Claude desktop app, so you extract it from your own install:
 
 1. Install the [Claude desktop app](https://claude.ai/download), either the Microsoft Store version or the regular installer. Open it once.
 2. In this folder, run:
@@ -56,6 +70,7 @@ If Claude updates and Clawd looks off, run `npm run sprites` again. If it can't 
 | `install-hooks.js` | Adds or removes the hooks in `~/.claude/settings.json` (a backup is kept) and creates `claude-clawd`. |
 | `extract-sprites.js` | Extracts the sprites, as described above. |
 | `settings.html` | The settings window. |
+| `render-moods.js` | Renders the mood pictures in `docs/` from `sprites.json`. |
 | `make-shortcut.js` | Makes a waving-Clawd icon and a desktop shortcut that opens him. |
 
 ## Uninstall
