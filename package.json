@@ -7,7 +7,8 @@
     "start": "electron .",
     "hooks:install": "node install-hooks.js",
     "hooks:uninstall": "node install-hooks.js --uninstall",
-    "sprites": "node extract-sprites.js"
+    "sprites": "node extract-sprites.js",
+    "shortcut": "node make-shortcut.js"
   },
   "devDependencies": {
     "electron": "^45.6.1"

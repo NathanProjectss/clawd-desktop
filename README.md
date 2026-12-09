@@ -19,6 +19,7 @@ cd clawd-desktop
 npm install
 npm run sprites        # get Clawd's sprites from your Claude desktop app
 npm run hooks:install  # let Claude Code tell Clawd what it's doing
+npm run shortcut     # optional: a Clawd icon on your desktop to open him
 npm start
 ```
 
@@ -55,6 +56,7 @@ If Claude updates and Clawd looks off, run `npm run sprites` again. If it can't 
 | `install-hooks.js` | Adds or removes the hooks in `~/.claude/settings.json` (a backup is kept) and creates `claude-clawd`. |
 | `extract-sprites.js` | Extracts the sprites, as described above. |
 | `settings.html` | The settings window. |
+| `make-shortcut.js` | Makes a waving-Clawd icon and a desktop shortcut that opens him. |
 
 ## Uninstall
 
