@@ -5,6 +5,8 @@
 const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen } = require('electron');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const { onScreen } = require('./lib');
+const discord = require('./discord');
+const DISCORD_APP = '1580325045312692306'; // Application ID of the "Clawd" app on discord.com/developers; its name is what Discord shows
 const { install } = require('./install-hooks');
 const PORT = 3939;
 const PERMISSION_MS = 22000; // how long Clawd waits for your click before Claude asks in the terminal
@@ -26,20 +28,26 @@ const permissions = new Map(); // id -> the waiting approve.js request
 let permissionSeq = 0;
 // Settings from the configuration window, kept in %APPDATA%/clawd-desktop/config.json.
 const CONFIG = path.join(app.getPath('userData'), 'config.json');
-const config = { size: 220, onTop: true, narrate: true, approvals: true, lang: 'en', pos: null }; // pos: where Clawd was dragged last
+const config = { size: 220, onTop: true, narrate: true, approvals: true, discord: true, lang: 'en', pos: null }; // pos: where Clawd was dragged last
 const TEXT = {
   en: { noAnswer: '(Claude finished without answering.)', closed: 'The Claude Code session closed.', stopped: 'Stopped waiting.',
         notLinked: 'No Claude Code session is linked. In your project folder, start Claude with: claude-clawd',
         talking: d => `Talking to Claude Code in ${d}`, runClawd: 'Run claude-clawd (link a terminal)',
         stopWaiting: 'Stop waiting for an answer', talkTo: 'Talk to which terminal?', history: 'Chat history',
         show: 'Show Clawd', corner: 'Move Clawd back to the corner',
-        settings: 'Settings…', quit: 'Put Clawd to sleep (quit)', settingsTitle: 'Clawd settings' },
+        settings: 'Settings…', quit: 'Put Clawd to sleep (quit)', settingsTitle: 'Clawd settings', withClaude: 'with Claude Code',
+        moods: { idle: 'Hanging out', working: 'Working', reading: 'Reading code', searching: 'Searching', helper: 'Sending a helper',
+                 thinking: 'Thinking', coding: 'Coding', waiting: 'Waiting for you', happy: 'Done!', sad: 'Hit an error',
+                 dizzy: 'Dizzy from errors', facepalm: 'Permission denied', tests: 'Tests passed!', sleeping: 'Sleeping', party: 'Celebrating' } },
   es: { noAnswer: '(Claude terminó sin responder.)', closed: 'La sesión de Claude Code se cerró.', stopped: 'Dejé de esperar.',
         notLinked: 'No hay ninguna sesión de Claude Code conectada. En la carpeta de tu proyecto, inicia Claude con: claude-clawd',
         talking: d => `Hablando con Claude Code en ${d}`, runClawd: 'Ejecutar claude-clawd (conectar una terminal)',
         stopWaiting: 'Dejar de esperar la respuesta', talkTo: '¿Con qué terminal hablar?', history: 'Historial del chat',
         show: 'Mostrar a Clawd', corner: 'Devolver a Clawd a la esquina',
-        settings: 'Configuración…', quit: 'Dormir a Clawd (salir)', settingsTitle: 'Configuración de Clawd' },
+        settings: 'Configuración…', quit: 'Dormir a Clawd (salir)', settingsTitle: 'Configuración de Clawd', withClaude: 'con Claude Code',
+        moods: { idle: 'Pasando el rato', working: 'Trabajando', reading: 'Leyendo código', searching: 'Buscando', helper: 'Enviando un ayudante',
+                 thinking: 'Pensando', coding: 'Programando', waiting: 'Esperándote', happy: '¡Listo!', sad: 'Encontró un error',
+                 dizzy: 'Mareado de errores', facepalm: 'Permiso denegado', tests: '¡Pasaron las pruebas!', sleeping: 'Durmiendo', party: 'Celebrando' } },
 };
 const t = () => TEXT[config.lang] || TEXT.en;
 try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG, 'utf8'))); } catch {}
@@ -154,6 +162,7 @@ ipcMain.handle('config:set', (_, key, value) => {
   save();
   if (key === 'onTop') win.setAlwaysOnTop(value, 'screen-saver');
   if (key === 'lang') settingsWin?.setTitle(t().settingsTitle);
+  if (key === 'lang' || key === 'discord') updatePresence();
   win.webContents.send('config', config);
 });
 function save() {
@@ -191,7 +200,7 @@ function runClaudeClawd() {
 }
 function openSettings() {
   if (settingsWin) return settingsWin.focus();
-  settingsWin = new BrowserWindow({ width: 340, height: 385, title: t().settingsTitle, resizable: false, autoHideMenuBar: true,
+  settingsWin = new BrowserWindow({ width: 340, height: 423, title: t().settingsTitle, resizable: false, autoHideMenuBar: true,
     backgroundColor: '#1e1e1c', webPreferences: { nodeIntegration: true, contextIsolation: false } });
   settingsWin.loadFile('settings.html');
   settingsWin.on('closed', () => { settingsWin = null; });
@@ -217,6 +226,20 @@ ipcMain.on('through', (_, v) => win.setIgnoreMouseEvents(v, { forward: true }));
 ipcMain.on('move', (_, dx, dy) => { const [x, y] = win.getPosition(); win.setPosition(x + dx, y + dy); });
 ipcMain.on('moved', () => { config.pos = win.getPosition(); save(); });
 ipcMain.on('focus', (_, pid) => focusTerminal(pid));
+ipcMain.on('mood', (_, m) => { if (!(m in TEXT.en.moods)) return;
+  if (!busy(presenceMood) && busy(m)) presenceSince = Date.now(); // the timer counts from when Claude started a task
+  presenceMood = m; updatePresence(); });
+// Discord status: what Clawd is doing, never file names or commands. Pictures are the README's mood pictures.
+let presenceMood = 'idle', presenceSince = Date.now();
+const busy = m => !['idle', 'sleeping', 'waiting'].includes(m);
+function updatePresence() {
+  discord.start(DISCORD_APP);
+  discord.set(config.discord ? {
+    details: t().moods[presenceMood], state: t().withClaude,
+    timestamps: busy(presenceMood) ? { start: presenceSince } : undefined,
+    assets: { large_image: `https://raw.githubusercontent.com/NathanProjectss/clawd-desktop/main/docs/clawd-${presenceMood}.png`, large_text: 'Clawd' },
+  } : null);
+}
 ipcMain.on('menu', () => menu(false).popup());
 // The renderer draws Clawd waving and sends it over as the tray icon (the art comes from sprites.json).
 ipcMain.on('tray-icon', (_, dataUrl) => {

@@ -107,6 +107,7 @@ function setMood(m) {
     ...(mood === 'thinking' && TOOL_MOODS.includes(m) ? [...range('Lightbulb', [4, 20]), ...range('Lightbulb', [41, 44])] : []),
     ...(next.intro ? range(next.s, next.intro) : [])];
   mood = m; current = next;
+  ipcRenderer.send('mood', m);
 }
 function say(m, text, hideAfter, long) {
   if (['working', 'reading', 'searching'].includes(m) && mood === 'coding') m = 'coding'; // laptop stays out for quick reads between edits
