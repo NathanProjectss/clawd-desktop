@@ -21,7 +21,7 @@
 <body>
 <div id="bubble" aria-live="polite"></div>
 <textarea id="input" rows="2" hidden aria-label="Talk to Clawd" placeholder="Talk to Clawd… (Enter to send, Esc to close)"></textarea>
-<canvas id="clawd" width="44" height="38" role="img" aria-label="Clawd. Click to talk, right-click for menu."></canvas>
+<canvas id="clawd" width="48" height="38" role="img" aria-label="Clawd. Click to talk, right-click for menu."></canvas>
 <script>
 const { ipcRenderer } = require('electron');
 // Clawd's animations from the Claude desktop app (see extract-sprites.js). Each mood plays its intro once,
@@ -31,6 +31,8 @@ const SPRITES = JSON.parse(fs.readFileSync(path.join(__dirname, 'sprites.json'),
 const MOODS = {
   idle:     { s: 'LookingAroundEyesOnly', loop: [0, 41], rest: 60 },              // glance around, then rest ~5s
   working:  { s: 'Walking', intro: [0, 3], loop: [4, 24], outro: [25, 27] },
+  reading:  { s: 'Desktop', intro: [0, 26], loop: [27, 75], outro: [76, 87] },     // at the computer, text appearing on screen
+  searching:{ s: 'LookingAround', loop: [0, 30] },                                 // turning his head, scanning
   thinking: { s: 'Thinking', intro: [0, 4], loop: [5, 36], outro: [37, 37] },     // hand on chin, thought bubble
   coding:   { s: 'Laptop', intro: [0, 15], loop: [16, 34], outro: [35, 42], loopFps: 20 }, // typing sped up
   waiting:  { s: 'Waving', loop: [0, 16] },
@@ -42,6 +44,7 @@ const MOODS = {
 const sprite = document.getElementById('clawd'), ctx = sprite.getContext('2d');
 const bubble = document.getElementById('bubble'), input = document.getElementById('input');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TOOL_MOODS = ['working', 'reading', 'searching', 'coding'];
 const range = (s, [a, b], fps) => Array.from({ length: b - a + 1 }, (_, i) => [s, a + i, fps]);
 const images = new Map();
 let current = MOODS.idle, queue = [], frame = [current.s, 0], lastEvent = 0, mood = 'idle', quietTimer = null;
@@ -57,7 +60,7 @@ const TEXT = {
         input: 'Habla con Clawd', placeholder: 'Habla con Clawd… (Enter para enviar, Esc para cerrar)', sprite: 'Clawd. Clic para hablar, clic derecho para el menú.' },
 };
 const t = () => TEXT[config.lang] || TEXT.en;
-const applyConfig = c => { config = c; sprite.style.width = c.size + 'px';
+const applyConfig = c => { config = c; sprite.style.width = c.size * sprite.width / 44 + 'px';
   input.placeholder = t().placeholder; input.setAttribute('aria-label', t().input); sprite.setAttribute('aria-label', t().sprite); };
 ipcRenderer.invoke('config:get').then(c => { applyConfig(c); say('waiting', t().hi, 5000); });
 ipcRenderer.on('config', (_, c) => applyConfig(c));
@@ -74,7 +77,7 @@ function draw([name, i]) {
     images.set(key, img);
   }
   ctx.clearRect(0, 0, sprite.width, sprite.height);
-  ctx.putImageData(images.get(key), 22 - s.ax, sprite.height - s.ay); // feet stay on the same spot in every animation
+  ctx.putImageData(images.get(key), 24 - s.ax, sprite.height - s.ay); // feet stay on the same spot in every animation
 }
 function step() {
   if (!queue.length && current.loop && !reduceMotion)
@@ -88,11 +91,14 @@ function setMood(m) {
   if (m === mood) return;
   const next = MOODS[m];
   if (reduceMotion) queue = [[next.s, (next.loop || next.intro)[1]]];
-  else queue = [...(current.outro ? range(current.s, current.outro) : []), ...(next.intro ? range(next.s, next.intro) : [])];
+  else queue = [...(current.outro ? range(current.s, current.outro) : []),
+    // done thinking and getting to work: a light bulb pops up (shortened: appear, shine a bit, fade)
+    ...(mood === 'thinking' && TOOL_MOODS.includes(m) ? [...range('Lightbulb', [4, 20]), ...range('Lightbulb', [41, 44])] : []),
+    ...(next.intro ? range(next.s, next.intro) : [])];
   mood = m; current = next;
 }
 function say(m, text, hideAfter, long) {
-  if (m === 'working' && mood === 'coding') m = 'coding'; // laptop stays out for quick reads between edits
+  if (['working', 'reading', 'searching'].includes(m) && mood === 'coding') m = 'coding'; // laptop stays out for quick reads between edits
   setMood(m); lastEvent = Date.now();
   bubble.textContent = text ?? ''; bubble.classList.toggle('long', !!long); bubble.scrollTop = 0;
   bubble.dataset.pid = ''; bubble.classList.remove('jump'); bubble.title = '';
@@ -101,7 +107,7 @@ function say(m, text, hideAfter, long) {
 }
 // No event for a while mid-task means Claude is thinking.
 setInterval(() => { const s = (Date.now() - lastEvent) / 1000 | 0;
-  if (['working', 'coding', 'thinking'].includes(mood) && s >= 15) { setMood('thinking'); bubble.textContent = t().thinking(s); }
+  if ([...TOOL_MOODS, 'thinking'].includes(mood) && s >= 15) { setMood('thinking'); bubble.textContent = t().thinking(s); }
   if (mood === 'idle' && s >= 180) setMood('sleeping'); // nothing for 3 minutes: nap
 }, 1000);
 step();
@@ -122,6 +128,8 @@ function describe(tool, i = {}) {
 }
 
 const CODING = /^(Edit|MultiEdit|Write|NotebookEdit|Bash|PowerShell)$/; // tools that get the laptop out
+const READING = /^(Read|NotebookRead|WebFetch|WebSearch)$/, SEARCHING = /^(Grep|Glob|LS|ToolSearch)$/;
+const toolMood = tool => CODING.test(tool) ? 'coding' : READING.test(tool) ? 'reading' : SEARCHING.test(tool) ? 'searching' : 'working';
 ipcRenderer.on('said', (_, text) => asking || say('happy', text, 90000, true));
 ipcRenderer.on('linked', (_, cwd) => say('waiting', t().linked(base(cwd)), 6000));
 ipcRenderer.on('event', (_, e) => {
@@ -129,7 +137,7 @@ ipcRenderer.on('event', (_, e) => {
   switch (e.hook_event_name) {
     case 'UserPromptSubmit': taskStart = Date.now(); return say('thinking', `${t().onIt} "${short(e.prompt, 50)}"`);
     case 'PreToolUse': if (e.tool_name === 'mcp__clawd__reply') return; // that's Claude talking to us
-      return say(CODING.test(e.tool_name) ? 'coding' : 'working', describe(e.tool_name, e.tool_input));
+      return say(toolMood(e.tool_name), describe(e.tool_name, e.tool_input));
     case 'PostToolUseFailure': return say('sad', t().failed(e.tool_name));
     case 'Notification': say('waiting', short(e.message, 120) || t().needsYou); return jumpTo(e.clawd_pid);
     case 'Stop': {
