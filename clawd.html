@@ -12,6 +12,7 @@
   #bubble { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
   #bubble.long { display: block; white-space: pre-wrap; max-height: 190px; overflow-y: auto; user-select: text; }
   #bubble:empty { display: none; }
+  #bubble.jump { cursor: pointer; }
   #input { width: 290px; resize: none; outline: none; }
   #input:focus { box-shadow: 0 0 0 2px #d7775766; }
   #clawd { width: 220px; image-rendering: pixelated; cursor: grab; }
@@ -20,7 +21,7 @@
 <body>
 <div id="bubble" aria-live="polite"></div>
 <textarea id="input" rows="2" hidden aria-label="Talk to Clawd" placeholder="Talk to Clawd… (Enter to send, Esc to close)"></textarea>
-<canvas id="clawd" width="44" height="30" role="img" aria-label="Clawd. Click to talk, right-click for menu."></canvas>
+<canvas id="clawd" width="44" height="38" role="img" aria-label="Clawd. Click to talk, right-click for menu."></canvas>
 <script>
 const { ipcRenderer } = require('electron');
 // Clawd's animations from the Claude desktop app (see extract-sprites.js). Each mood plays its intro once,
@@ -35,6 +36,8 @@ const MOODS = {
   waiting:  { s: 'Waving', loop: [0, 16] },
   happy:    { s: 'Excited', intro: [0, 22] },
   sad:      { s: 'Disappointed', intro: [0, 43] },
+  sleeping: { s: 'Meditating', loop: [0, 59] },                                   // eyes closed
+  party:    { s: 'BreakDancing', intro: [0, 148] },                               // after a long task
 };
 const sprite = document.getElementById('clawd'), ctx = sprite.getContext('2d');
 const bubble = document.getElementById('bubble'), input = document.getElementById('input');
@@ -42,14 +45,14 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const range = (s, [a, b], fps) => Array.from({ length: b - a + 1 }, (_, i) => [s, a + i, fps]);
 const images = new Map();
 let current = MOODS.idle, queue = [], frame = [current.s, 0], lastEvent = 0, mood = 'idle', quietTimer = null;
-let asking = false, config = { narrate: true, lang: 'en' };
+let asking = false, taskStart = 0, config = { narrate: true, lang: 'en' };
 const TEXT = {
-  en: { hi: 'Hi! Click me to talk.', thinking: s => t().thinking(s), onIt: 'On it!', failed: x => `${x} failed. Retrying…`,
-        needsYou: 'Claude needs you!', done: 'Done!', noReply: '(no reply)', linked: d => `Linked to Claude Code in ${d}! Click me to talk.`,
+  en: { hi: 'Hi! Click me to talk.', thinking: s => `thinking… ${s}s`, onIt: 'On it!', failed: x => `${x} failed. Retrying…`,
+        needsYou: 'Claude needs you!', done: 'Done!', jump: 'Click to go to the terminal', noReply: '(no reply)', linked: d => `Linked to Claude Code in ${d}! Click me to talk.`,
         reads: 'READS', writes: 'WRITES', edits: 'EDITS', runs: 'RUNS', searches: 'SEARCHES', browses: 'BROWSES', helper: 'SENDS A HELPER:', uses: 'USES',
         input: 'Talk to Clawd', placeholder: 'Talk to Clawd… (Enter to send, Esc to close)', sprite: 'Clawd. Click to talk, right-click for menu.' },
   es: { hi: '¡Hola! Haz clic para hablar.', thinking: s => `pensando… ${s}s`, onIt: '¡Manos a la obra!', failed: x => `${x} falló. Reintentando…`,
-        needsYou: '¡Claude te necesita!', done: '¡Listo!', noReply: '(sin respuesta)', linked: d => `¡Conectado a Claude Code en ${d}! Haz clic para hablar.`,
+        needsYou: '¡Claude te necesita!', done: '¡Listo!', jump: 'Haz clic para ir a la terminal', noReply: '(sin respuesta)', linked: d => `¡Conectado a Claude Code en ${d}! Haz clic para hablar.`,
         reads: 'LEE', writes: 'ESCRIBE', edits: 'EDITA', runs: 'EJECUTA', searches: 'BUSCA', browses: 'NAVEGA', helper: 'ENVÍA UN AYUDANTE:', uses: 'USA',
         input: 'Habla con Clawd', placeholder: 'Habla con Clawd… (Enter para enviar, Esc para cerrar)', sprite: 'Clawd. Clic para hablar, clic derecho para el menú.' },
 };
@@ -71,7 +74,7 @@ function draw([name, i]) {
     images.set(key, img);
   }
   ctx.clearRect(0, 0, sprite.width, sprite.height);
-  ctx.putImageData(images.get(key), 22 - s.ax, 30 - s.ay); // feet stay on the same spot in every animation
+  ctx.putImageData(images.get(key), 22 - s.ax, sprite.height - s.ay); // feet stay on the same spot in every animation
 }
 function step() {
   if (!queue.length && current.loop && !reduceMotion)
@@ -92,12 +95,15 @@ function say(m, text, hideAfter, long) {
   if (m === 'working' && mood === 'coding') m = 'coding'; // laptop stays out for quick reads between edits
   setMood(m); lastEvent = Date.now();
   bubble.textContent = text ?? ''; bubble.classList.toggle('long', !!long); bubble.scrollTop = 0;
+  bubble.dataset.pid = ''; bubble.classList.remove('jump'); bubble.title = '';
   clearTimeout(quietTimer);
   if (hideAfter) quietTimer = setTimeout(() => say('idle'), hideAfter);
 }
 // No event for a while mid-task means Claude is thinking.
 setInterval(() => { const s = (Date.now() - lastEvent) / 1000 | 0;
-  if (['working', 'coding', 'thinking'].includes(mood) && s >= 15) { setMood('thinking'); bubble.textContent = `thinking… ${s}s`; } }, 1000);
+  if (['working', 'coding', 'thinking'].includes(mood) && s >= 15) { setMood('thinking'); bubble.textContent = t().thinking(s); }
+  if (mood === 'idle' && s >= 180) setMood('sleeping'); // nothing for 3 minutes: nap
+}, 1000);
 step();
 
 const short = (s, n = 60) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
@@ -121,14 +127,21 @@ ipcRenderer.on('linked', (_, cwd) => say('waiting', t().linked(base(cwd)), 6000)
 ipcRenderer.on('event', (_, e) => {
   if (!config.narrate) return;
   switch (e.hook_event_name) {
-    case 'UserPromptSubmit': return say('thinking', `${t().onIt} "${short(e.prompt, 50)}"`);
+    case 'UserPromptSubmit': taskStart = Date.now(); return say('thinking', `${t().onIt} "${short(e.prompt, 50)}"`);
     case 'PreToolUse': if (e.tool_name === 'mcp__clawd__reply') return; // that's Claude talking to us
       return say(CODING.test(e.tool_name) ? 'coding' : 'working', describe(e.tool_name, e.tool_input));
     case 'PostToolUseFailure': return say('sad', t().failed(e.tool_name));
-    case 'Notification': return say('waiting', short(e.message, 120) || t().needsYou);
-    case 'Stop': return say('happy', e.last_assistant_message ? `${t().done} ${short(e.last_assistant_message, 110)}` : t().done, 12000);
+    case 'Notification': say('waiting', short(e.message, 120) || t().needsYou); return jumpTo(e.clawd_pid);
+    case 'Stop': {
+      const big = taskStart && Date.now() - taskStart > 120000; taskStart = 0; // 2+ minute task: break-dance
+      say(big ? 'party' : 'happy', e.last_assistant_message ? `${t().done} ${short(e.last_assistant_message, 110)}` : t().done, 12000);
+      return jumpTo(e.clawd_pid);
+    }
   }
 });
+
+function jumpTo(pid) { if (!pid) return; bubble.dataset.pid = pid; bubble.classList.add('jump'); bubble.title = t().jump; }
+bubble.onclick = () => bubble.dataset.pid && ipcRenderer.send('focus', Number(bubble.dataset.pid));
 
 // Chat: click Clawd, type, Enter. It goes to the linked Claude Code terminal session (channel.js) and the reply shows here.
 function openInput(open) { input.hidden = !open; if (open) input.focus(); }
@@ -158,7 +171,8 @@ sprite.onpointerdown = e => { if (e.button) return; drag = [e.screenX, e.screenY
 sprite.onpointermove = e => { if (!drag) return;
   const dx = e.screenX - drag[0], dy = e.screenY - drag[1]; if (!dx && !dy) return;
   moved = true; drag = [e.screenX, e.screenY]; ipcRenderer.send('move', dx, dy); };
-sprite.onpointerup = () => { if (drag && !moved) openInput(input.hidden); drag = null; };
+sprite.onpointerup = () => { if (drag && !moved) { if (mood === 'sleeping') say('idle'); openInput(input.hidden); }
+  if (moved) ipcRenderer.send('moved'); drag = null; };
 window.oncontextmenu = e => { e.preventDefault(); ipcRenderer.send('menu'); };
 </script>
 </body>

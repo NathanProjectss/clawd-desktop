@@ -17,6 +17,8 @@ Una pequeña mascota de escritorio para Claude Code en Windows. Clawd, la mascot
 | <img src="docs/clawd-waiting.png" width="120" alt="Clawd esperando"> | **Esperando** | Claude te necesita |
 | <img src="docs/clawd-happy.png" width="120" alt="Clawd feliz"> | **Feliz** | tarea terminada |
 | <img src="docs/clawd-sad.png" width="120" alt="Clawd triste"> | **Triste** | una herramienta falló |
+| <img src="docs/clawd-sleeping.png" width="120" alt="Clawd durmiendo"> | **Durmiendo** | nada en 3 minutos; haz clic para despertarlo |
+| <img src="docs/clawd-party.png" width="120" alt="Clawd bailando breakdance"> | **Fiesta** | terminó una tarea que tardó más de 2 minutos |
 
 ## Requisitos
 
@@ -57,7 +59,9 @@ Si Claude se actualiza y Clawd se ve raro, vuelve a ejecutar `npm run sprites`. 
 
 - **Narración:** funciona con cualquier sesión normal de `claude` una vez instalados los hooks.
 - **Chat:** inicia Claude Code con `claude-clawd` en lugar de `claude`, en la carpeta de tu proyecto, o haz clic derecho en Clawd y elige **Ejecutar claude-clawd**. Luego haz clic en Clawd, escribe y pulsa Enter. Tu mensaje llega a esa sesión de la terminal y la respuesta de Claude aparece en el globo de diálogo de Clawd. `hooks:install` crea el comando `claude-clawd`. Usa los [canales](https://code.claude.com/docs/en/channels) de Claude Code, que están en vista previa, así que verás un aviso de canales de desarrollo al iniciarlo.
-- **Arrastra** a Clawd para moverlo. **Haz clic derecho** en él para ver el menú, **Configuración…** (idioma: inglés o español, tamaño, narración, siempre visible, iniciar con Windows) y salir.
+- **Haz clic en el globo de "¡Listo!" o "¡Claude te necesita!"** para traer al frente la terminal de esa sesión.
+- **¿Dos o más terminales conectadas?** Haz clic derecho en Clawd y usa **¿Con qué terminal hablar?** para elegir una. Si no, habla con la más reciente.
+- **Arrastra** a Clawd para moverlo; recuerda el lugar. **Haz clic derecho** en él para ver el menú, **Configuración…** (idioma: inglés o español, tamaño, narración, siempre visible, iniciar con Windows) y salir.
 
 ## Cómo funciona
 
@@ -83,4 +87,4 @@ Esto quita los hooks y el comando `claude-clawd`. Tus otros hooks no se tocan.
 
 ---
 
-Sin afiliación con Anthropic. Clawd y Claude pertenecen a Anthropic.
+Código bajo la [licencia MIT](LICENSE). Sin afiliación con Anthropic. Clawd y Claude pertenecen a Anthropic; la licencia no cubre las imágenes de `docs/` ni los sprites extraídos.
