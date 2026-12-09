@@ -13,7 +13,10 @@ A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, s
 | <img src="docs/clawd-idle.png" width="120" alt="Clawd idle"> | **Idle** | nothing happening |
 | <img src="docs/clawd-thinking.png" width="120" alt="Clawd thinking"> | **Thinking** | you sent a prompt, or Claude is quiet mid-task |
 | <img src="docs/clawd-coding.png" width="120" alt="Clawd coding"> | **Coding** | editing files or running commands |
-| <img src="docs/clawd-working.png" width="120" alt="Clawd working"> | **Working** | reading, searching, browsing |
+| <img src="docs/clawd-idea.png" width="120" alt="Clawd with a light bulb"> | **Idea** | done thinking, getting to work |
+| <img src="docs/clawd-reading.png" width="120" alt="Clawd at his computer"> | **Reading** | reading files or the web |
+| <img src="docs/clawd-searching.png" width="120" alt="Clawd looking around"> | **Searching** | searching for files or text |
+| <img src="docs/clawd-working.png" width="120" alt="Clawd working"> | **Working** | sending a helper, other tools |
 | <img src="docs/clawd-waiting.png" width="120" alt="Clawd waiting"> | **Waiting** | Claude needs you |
 | <img src="docs/clawd-happy.png" width="120" alt="Clawd happy"> | **Happy** | task done |
 | <img src="docs/clawd-sad.png" width="120" alt="Clawd sad"> | **Sad** | a tool failed |

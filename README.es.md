@@ -13,7 +13,10 @@ Una pequeña mascota de escritorio para Claude Code en Windows. Clawd, la mascot
 | <img src="docs/clawd-idle.png" width="120" alt="Clawd en reposo"> | **En reposo** | no pasa nada |
 | <img src="docs/clawd-thinking.png" width="120" alt="Clawd pensando"> | **Pensando** | enviaste un mensaje, o Claude está en silencio a mitad de una tarea |
 | <img src="docs/clawd-coding.png" width="120" alt="Clawd programando"> | **Programando** | edita archivos o ejecuta comandos |
-| <img src="docs/clawd-working.png" width="120" alt="Clawd trabajando"> | **Trabajando** | lee, busca o navega |
+| <img src="docs/clawd-idea.png" width="120" alt="Clawd con una bombilla"> | **Idea** | terminó de pensar y se pone a trabajar |
+| <img src="docs/clawd-reading.png" width="120" alt="Clawd en su computadora"> | **Leyendo** | lee archivos o la web |
+| <img src="docs/clawd-searching.png" width="120" alt="Clawd mirando alrededor"> | **Buscando** | busca archivos o texto |
+| <img src="docs/clawd-working.png" width="120" alt="Clawd trabajando"> | **Trabajando** | envía un ayudante, otras herramientas |
 | <img src="docs/clawd-waiting.png" width="120" alt="Clawd esperando"> | **Esperando** | Claude te necesita |
 | <img src="docs/clawd-happy.png" width="120" alt="Clawd feliz"> | **Feliz** | tarea terminada |
 | <img src="docs/clawd-sad.png" width="120" alt="Clawd triste"> | **Triste** | una herramienta falló |

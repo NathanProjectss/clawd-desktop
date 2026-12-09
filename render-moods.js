@@ -4,7 +4,7 @@ const [spritesFile = path.join(__dirname, 'sprites.json'), outDir = path.join(__
 const S = JSON.parse(fs.readFileSync(spritesFile, 'utf8'));
 const MOODS = [ // [name, animation, frame] — frames picked mid-pose
   ['idle', 'LookingAroundEyesOnly', 10], ['thinking', 'Thinking', 12], ['coding', 'Laptop', 20],
-  ['working', 'Walking', 12], ['waiting', 'Waving', 6], ['happy', 'Excited', 12], ['sad', 'Disappointed', 30],
+  ['idea', 'Lightbulb', 15], ['reading', 'Desktop', 40], ['searching', 'LookingAround', 12], ['working', 'Walking', 12], ['waiting', 'Waving', 6], ['happy', 'Excited', 12], ['sad', 'Disappointed', 30],
   ['sleeping', 'Meditating', 30], ['party', 'BreakDancing', 40]];
 const K = 10, W = 52, H = 36; // 44x30 stage plus a margin
 function png(w, h, rgba) {
