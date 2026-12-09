@@ -84,6 +84,7 @@ Clawd comprueba si la app de Claude se actualizó cada vez que se inicia y vuelv
 - **¿Dos o más terminales conectadas?** Haz clic derecho en Clawd y usa **¿Con qué terminal hablar?** para elegir una. Si no, habla con la más reciente.
 - **Historial del chat:** en el cuadro de chat, ↑ y ↓ recuperan tus mensajes anteriores. **Historial del chat** en el menú muestra las últimas 10 respuestas. El historial se borra cuando Clawd se reinicia.
 - **Icono en la bandeja:** un pequeño Clawd en el área de notificaciones de la barra de tareas. Haz clic para traer a Clawd al frente; clic derecho para el menú y **Devolver a Clawd a la esquina**. Windows 11 esconde los iconos nuevos detrás de la flecha **^** al principio. Para tener a Clawd junto al reloj, arrastra su icono desde el panel **^** a la barra de tareas, o actívalo en **Configuración → Personalización → Barra de tareas → Otros iconos de la bandeja del sistema** (aparece como **Clawd** si está instalado, o **Electron** si lo ejecutas desde el código).
+- **Estado en Discord:** mientras Discord está abierto, tu perfil muestra **Jugando a Clawd** con su estado de ánimo (Programando, Pensando, ¡Pasaron las pruebas!…), su imagen y cuánto lleva la tarea. Nunca muestra nombres de archivos ni comandos. Desactívalo en Configuración → **Mostrar estado en Discord**.
 - **Arrastra** a Clawd para moverlo; recuerda el lugar. **Haz clic derecho** en él para ver el menú, **Configuración…** (idioma: inglés o español, tamaño, narración, preguntas de permisos, siempre visible, iniciar con Windows) y salir.
 
 ## Cómo funciona
@@ -95,6 +96,7 @@ Clawd comprueba si la app de Claude se actualizó cada vez que se inicia y vuelv
 | `hook.js` | El hook de Claude Code. Envía cada evento al puente y nunca bloquea a Claude. |
 | `approve.js` | El hook de permisos. Espera hasta 25 segundos tu clic en Clawd y luego deja que Claude pregunte en la terminal. |
 | `lib.js` | Los textos de Clawd y la lógica compartida por la ventana y los hooks. |
+| `discord.js` | Estado en Discord, enviado directamente a la app de Discord en tu PC |
 | `test/` | Pruebas automáticas: ejecuta `npm test`. |
 | `channel.js` | Servidor de canal MCP que usa `claude-clawd` para llevar el chat a la sesión. |
 | `install-hooks.js` | Añade o quita los hooks en `~/.claude/settings.json` (guarda una copia de seguridad) y crea `claude-clawd`. |

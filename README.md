@@ -84,6 +84,7 @@ Clawd checks for a Claude app update every time he starts and re-extracts the sp
 - **Two or more linked terminals?** Right-click Clawd and use **Talk to which terminal?** to pick one. Otherwise he talks to the newest.
 - **Chat history:** in the chat box, ↑ and ↓ bring back your earlier messages. **Chat history** in the menu shows the last 10 answers. History is cleared when Clawd restarts.
 - **Tray icon:** a small Clawd in the taskbar's notification area. Click it to bring Clawd to the front; right-click it for the menu and **Move Clawd back to the corner**. Windows 11 hides new tray icons behind the **^** arrow at first. To keep Clawd next to the clock, drag his icon out of the **^** panel onto the taskbar, or turn him on in **Settings → Personalization → Taskbar → Other system tray icons** (he's listed as **Clawd** when installed, or **Electron** when run from source).
+- **Discord status:** while Discord is open, your profile shows **Playing Clawd** with his mood (Coding, Thinking, Tests passed!…), his picture and how long the task has been running. It never shows file names or commands. Turn it off in Settings → **Show status on Discord**.
 - **Drag** Clawd to move him; he remembers the spot. **Right-click** him for the menu, **Settings…** (language: English or Spanish, size, narration, permission questions, always on top, start with Windows), and quit.
 
 ## How it works
@@ -95,6 +96,7 @@ Clawd checks for a Claude app update every time he starts and re-extracts the sp
 | `hook.js` | The Claude Code hook. It forwards each event to the bridge and never blocks Claude. |
 | `approve.js` | The permission hook. It waits up to 25 seconds for your click in Clawd, then lets Claude ask in the terminal. |
 | `lib.js` | Clawd's texts and the logic shared by the window and the hooks. |
+| `discord.js` | Discord status, sent straight to the Discord app on your PC |
 | `test/` | Automated tests: run `npm test`. |
 | `channel.js` | MCP channel server used by `claude-clawd` to carry chat into the session. |
 | `install-hooks.js` | Adds or removes the hooks in `~/.claude/settings.json` (a backup is kept) and creates `claude-clawd`. |
