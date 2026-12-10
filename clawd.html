@@ -35,7 +35,7 @@
 <script>
 const { ipcRenderer } = require('electron');
 const fs = require('fs'), path = require('path');
-const { TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix } = require(path.join(__dirname, 'lib.js'));
+const { TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix, isUsageQuestion } = require(path.join(__dirname, 'lib.js'));
 // Clawd's animations from the Claude desktop app (see extract-sprites.js; main.js re-extracts them when the app updates).
 // Each mood plays its intro once, repeats its loop, and plays its outro when Clawd moves on. Ranges are inclusive frame indexes.
 const spritesFile = path.join(ipcRenderer.sendSync('data-dir'), 'sprites.json');
@@ -214,7 +214,7 @@ input.onkeydown = async e => {
   const q = input.value.trim(); if (!q || asking) return;
   input.value = ''; openInput(false); asking = true;
   say('thinking');
-  const r = await ipcRenderer.invoke('ask', q);
+  const r = await ipcRenderer.invoke(isUsageQuestion(q) ? 'usage' : 'ask', q);
   asking = false;
   const a = r.error || r.text || t().noReply;
   chat.push({ q, a }); if (chat.length > 10) chat.shift();

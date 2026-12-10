@@ -4,7 +4,7 @@ const TEXT = {
   en: { hi: 'Hi! Click me to talk.', thinking: s => `thinking… ${s}s`, onIt: 'On it!', failed: x => `${x} failed. Retrying…`,
         needsYou: 'Claude needs you!', done: 'Done!', jump: 'Click to go to the terminal', noReply: '(no reply)', linked: d => `Linked to Claude Code in ${d}! Click me to talk.`,
         reads: 'READS', writes: 'WRITES', edits: 'EDITS', runs: 'RUNS', searches: 'SEARCHES', browses: 'BROWSES', helper: 'SENDS A HELPER:', uses: 'USES',
-        input: 'Talk to Clawd', placeholder: 'Talk to Clawd… (Enter to send, ↑ for earlier messages, Esc to close)', sprite: 'Clawd. Click to talk, right-click for menu.',
+        input: 'Talk to Clawd', placeholder: 'Talk to Clawd… (Enter to send, ↑ for earlier messages, "usage" for your limits, Esc to close)', sprite: 'Clawd. Click to talk, right-click for menu.',
         permAsk: (tool, what) => `Allow ${tool}? ${what}`, allow: 'Allow', deny: 'Deny', inTerminal: s => `Ask in terminal (${s}s)`,
         denied: 'Denied. Telling Claude.', testsPassed: 'Tests passed!', dizzy: 'Ugh, that keeps failing…',
         noSprites: 'Getting my sprites from the Claude app…', noApp: "I can't find my sprites. Install the Claude desktop app, then run: npm run sprites",
@@ -12,7 +12,7 @@ const TEXT = {
   es: { hi: '¡Hola! Haz clic para hablar.', thinking: s => `pensando… ${s}s`, onIt: '¡Manos a la obra!', failed: x => `${x} falló. Reintentando…`,
         needsYou: '¡Claude te necesita!', done: '¡Listo!', jump: 'Haz clic para ir a la terminal', noReply: '(sin respuesta)', linked: d => `¡Conectado a Claude Code en ${d}! Haz clic para hablar.`,
         reads: 'LEE', writes: 'ESCRIBE', edits: 'EDITA', runs: 'EJECUTA', searches: 'BUSCA', browses: 'NAVEGA', helper: 'ENVÍA UN AYUDANTE:', uses: 'USA',
-        input: 'Habla con Clawd', placeholder: 'Habla con Clawd… (Enter para enviar, ↑ para mensajes anteriores, Esc para cerrar)', sprite: 'Clawd. Clic para hablar, clic derecho para el menú.',
+        input: 'Habla con Clawd', placeholder: 'Habla con Clawd… (Enter para enviar, ↑ para mensajes anteriores, "uso" para tus límites, Esc para cerrar)', sprite: 'Clawd. Clic para hablar, clic derecho para el menú.',
         permAsk: (tool, what) => `¿Permitir ${tool}? ${what}`, allow: 'Permitir', deny: 'Denegar', inTerminal: s => `Preguntar en la terminal (${s}s)`,
         denied: 'Denegado. Se lo digo a Claude.', testsPassed: '¡Pasaron las pruebas!', dizzy: 'Uf, eso sigue fallando…',
         noSprites: 'Sacando mis sprites de la app de Claude…', noApp: 'No encuentro mis sprites. Instala la app de escritorio de Claude y ejecuta: npm run sprites',
@@ -71,4 +71,13 @@ function onScreen(pos, workAreas) {
     x + 160 >= w.x && x + 160 < w.x + w.width && y + 300 >= w.y && y + 300 < w.y + w.height);
 }
 
-module.exports = { TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix, permissionOutput, onScreen };
+// Short messages about usage or limits ("check my usage", "¿cuánto uso llevo?") get Clawd's own answer from /usage;
+// longer ones ("fix the usage of foo in bar.js") still go to Claude.
+const isUsageQuestion = q => q.trim().split(/\s+/).length <= 6 && /(^|[^\p{L}])\/?(usage|uso|limits?|l[ií]mites?)([^\p{L}]|$)/iu.test(q);
+
+// Is version a newer than b? ("0.1.10" > "0.1.9")
+const newerVersion = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false; };
+
+module.exports = { isUsageQuestion, newerVersion, TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix, permissionOutput, onScreen };

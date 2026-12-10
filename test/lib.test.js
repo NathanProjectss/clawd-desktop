@@ -71,3 +71,19 @@ test('onScreen keeps Clawd on a real screen', () => {
   assert.ok(!onScreen(null, screens));
   assert.ok(!onScreen(['1', 2], screens));
 });
+
+test('usage questions go to /usage, real coding requests go to Claude', () => {
+  const { isUsageQuestion } = require('../lib');
+  for (const q of ['usage', '/usage', 'check my usage', 'Check my usage?', 'uso', '¿cuánto uso llevo?', 'my limits', 'límites'])
+    assert.ok(isUsageQuestion(q), q);
+  for (const q of ['hello', 'fix the usage of foo in bar.js and add tests please', 'reuse this', 'abusage', 'usuario'])
+    assert.ok(!isUsageQuestion(q), q);
+});
+
+test('version comparison', () => {
+  const { newerVersion } = require('../lib');
+  assert.ok(newerVersion('0.1.10', '0.1.9'));
+  assert.ok(newerVersion('1.0.0', '0.9.9'));
+  assert.ok(!newerVersion('0.1.0', '0.1.0'));
+  assert.ok(!newerVersion('0.1.0', '0.2.0'));
+});

@@ -2,9 +2,10 @@
 //  - Claude Code hook events (hook.js), which Clawd narrates;
 //  - permission questions (approve.js), which Clawd shows with Allow / Deny buttons;
 //  - the chat channel (channel.js), which links Clawd to a live Claude Code terminal session started with claude-clawd.
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen, net } = require('electron');
+const { promisify } = require('util'), execFile = promisify(require('child_process').execFile);
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
-const { onScreen } = require('./lib');
+const { onScreen, newerVersion } = require('./lib');
 const discord = require('./discord');
 const DISCORD_APP = '1580325045312692306'; // Application ID of the "Clawd" app on discord.com/developers; its name is what Discord shows
 const { install } = require('./install-hooks');
@@ -35,7 +36,8 @@ const TEXT = {
         talking: d => `Talking to Claude Code in ${d}`, runClawd: 'Run claude-clawd (link a terminal)',
         stopWaiting: 'Stop waiting for an answer', talkTo: 'Talk to which terminal?', history: 'Chat history',
         show: 'Show Clawd', corner: 'Move Clawd back to the corner',
-        settings: 'Settings…', quit: 'Put Clawd to sleep (quit)', settingsTitle: 'Clawd settings', withClaude: 'with Claude Code',
+        settings: 'Settings…', quit: 'Put Clawd to sleep (quit)', settingsTitle: 'Clawd settings', withClaude: 'with Claude Code', getClawd: 'Get Clawd',
+        usageFailed: 'Couldn\'t get your usage. Is Claude Code installed and signed in?',
         moods: { idle: 'Hanging out', working: 'Working', reading: 'Reading code', searching: 'Searching', helper: 'Sending a helper',
                  thinking: 'Thinking', coding: 'Coding', waiting: 'Waiting for you', happy: 'Done!', sad: 'Hit an error',
                  dizzy: 'Dizzy from errors', facepalm: 'Permission denied', tests: 'Tests passed!', sleeping: 'Sleeping', party: 'Celebrating' } },
@@ -44,7 +46,8 @@ const TEXT = {
         talking: d => `Hablando con Claude Code en ${d}`, runClawd: 'Ejecutar claude-clawd (conectar una terminal)',
         stopWaiting: 'Dejar de esperar la respuesta', talkTo: '¿Con qué terminal hablar?', history: 'Historial del chat',
         show: 'Mostrar a Clawd', corner: 'Devolver a Clawd a la esquina',
-        settings: 'Configuración…', quit: 'Dormir a Clawd (salir)', settingsTitle: 'Configuración de Clawd', withClaude: 'con Claude Code',
+        settings: 'Configuración…', quit: 'Dormir a Clawd (salir)', settingsTitle: 'Configuración de Clawd', withClaude: 'con Claude Code', getClawd: 'Consigue a Clawd',
+        usageFailed: 'No pude obtener tu uso. ¿Claude Code está instalado y con sesión iniciada?',
         moods: { idle: 'Pasando el rato', working: 'Trabajando', reading: 'Leyendo código', searching: 'Buscando', helper: 'Enviando un ayudante',
                  thinking: 'Pensando', coding: 'Programando', waiting: 'Esperándote', happy: '¡Listo!', sad: 'Encontró un error',
                  dizzy: 'Mareado de errores', facepalm: 'Permiso denegado', tests: '¡Pasaron las pruebas!', sleeping: 'Durmiendo', party: 'Celebrando' } },
@@ -153,7 +156,38 @@ ipcMain.handle('ask', (_, text) => new Promise(resolve => {
   ch.res.write(JSON.stringify({ text }) + '\n');
 }));
 
-ipcMain.handle('config:get', () => ({ ...config, startup: app.getLoginItemSettings(loginItem).openAtLogin }));
+ipcMain.handle('config:get', () => ({ ...config, startup: app.getLoginItemSettings(loginItem).openAtLogin, version: app.getVersion() }));
+// Updates. Installed: download the newest installer from GitHub Releases and run it (it replaces this copy and starts
+// Clawd again; hooks and settings are kept). From source: git pull + npm install, then restart.
+const REPO = 'NathanProjectss/clawd-desktop';
+let download = null;
+const git = (...args) => execFile('git', args, { cwd: __dirname, windowsHide: true });
+ipcMain.handle('update:check', async () => {
+  if (!app.isPackaged) {
+    await git('fetch', '-q');
+    const behind = Number((await git('rev-list', '--count', 'HEAD..@{u}')).stdout);
+    return { newer: behind > 0, behind };
+  }
+  const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'clawd-desktop' } });
+  if (!r.ok) throw new Error(`GitHub: ${r.status}`);
+  const rel = await r.json(), latest = rel.tag_name.replace(/^v/, '');
+  download = rel.assets.find(a => /^Clawd-Setup-[\d.]+\.exe$/.test(a.name))?.browser_download_url;
+  return { newer: !!download && newerVersion(latest, app.getVersion()), latest };
+});
+ipcMain.handle('update:install', async () => {
+  if (!app.isPackaged) {
+    await git('pull', '--ff-only', '-q');
+    await promisify(require('child_process').exec)('npm install --no-audit --no-fund', { cwd: __dirname, windowsHide: true });
+    app.relaunch(); return app.exit(0);
+  }
+  if (!download?.startsWith(`https://github.com/${REPO}/releases/download/`)) throw new Error('no installer found');
+  const r = await net.fetch(download);
+  if (!r.ok) throw new Error(`download: ${r.status}`);
+  const file = path.join(os.tmpdir(), path.basename(new URL(download).pathname));
+  fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+  spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+  app.quit(); // the installer can't replace Clawd while he's running
+});
 ipcMain.handle('config:set', (_, key, value) => {
   if (key === 'startup') return app.setLoginItemSettings({ ...loginItem, openAtLogin: !!value });
   if (key === 'pos' || !(key in config) || typeof value !== typeof config[key]) return;
@@ -200,7 +234,7 @@ function runClaudeClawd() {
 }
 function openSettings() {
   if (settingsWin) return settingsWin.focus();
-  settingsWin = new BrowserWindow({ width: 340, height: 423, title: t().settingsTitle, resizable: false, autoHideMenuBar: true,
+  settingsWin = new BrowserWindow({ width: 340, height: 530, title: t().settingsTitle, resizable: false, autoHideMenuBar: true,
     backgroundColor: '#1e1e1c', webPreferences: { nodeIntegration: true, contextIsolation: false } });
   settingsWin.loadFile('settings.html');
   settingsWin.on('closed', () => { settingsWin = null; });
@@ -226,6 +260,22 @@ ipcMain.on('through', (_, v) => win.setIgnoreMouseEvents(v, { forward: true }));
 ipcMain.on('move', (_, dx, dy) => { const [x, y] = win.getPosition(); win.setPosition(x + dx, y + dy); });
 ipcMain.on('moved', () => { config.pos = win.getPosition(); save(); });
 ipcMain.on('focus', (_, pid) => focusTerminal(pid));
+// Plan usage from Claude Code's own /usage (print mode answers it locally, no tokens spent). Keeps the "Current …" lines.
+ipcMain.handle('usage', () => new Promise(done => {
+  let out = '';
+  const p = spawn('claude', ['-p', '/usage', '--output-format', 'json'], { shell: true, cwd: os.homedir(), windowsHide: true });
+  p.stdout.on('data', d => out += d);
+  p.on('error', () => {});
+  const timer = setTimeout(() => p.kill(), 60000);
+  p.on('close', () => { clearTimeout(timer);
+    let lines = [];
+    try { lines = JSON.parse(out).result.split('\n').filter(l => l.startsWith('Current')); } catch {}
+    if (!lines.length) return done({ error: t().usageFailed });
+    let text = lines.join('\n');
+    if (config.lang === 'es') for (const [a, b] of [['Current session', 'Sesión actual'], ['Current week', 'Semana actual'], ['all models', 'todos los modelos'], [' used', ' usado'], ['resets', 'se reinicia']]) text = text.split(a).join(b);
+    done({ text });
+  });
+}));
 ipcMain.on('mood', (_, m) => { if (!(m in TEXT.en.moods)) return;
   if (!busy(presenceMood) && busy(m)) presenceSince = Date.now(); // the timer counts from when Claude started a task
   presenceMood = m; updatePresence(); });
@@ -237,6 +287,7 @@ function updatePresence() {
   discord.set(config.discord ? {
     details: t().moods[presenceMood], state: t().withClaude,
     timestamps: busy(presenceMood) ? { start: presenceSince } : undefined,
+    buttons: [{ label: t().getClawd, url: 'https://github.com/NathanProjectss/clawd-desktop' }], // Discord hides buttons on your own profile; friends see them
     assets: { large_image: `https://raw.githubusercontent.com/NathanProjectss/clawd-desktop/main/docs/clawd-${presenceMood}.png`, large_text: 'Clawd' },
   } : null);
 }
