@@ -6,9 +6,11 @@
 <style>
   body { margin: 0; padding: 18px 20px; background: #1e1e1c; color: #e8e6e3; font: 13px/1.4 ui-monospace, Consolas, monospace; }
   h1 { margin: 0 0 14px; font-size: 15px; color: #D77757; }
-  label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #333; }
+  label, .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #333; }
   select, input { accent-color: #D77757; font: inherit; }
   select { background: #2a2a28; color: inherit; border: 1px solid #555; border-radius: 4px; padding: 2px 4px; }
+  button { background: #D77757; color: #1e1e1c; border: 0; border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: default; }
   p { color: #999; font-size: 11px; margin: 12px 0 0; }
 </style>
 </head>
@@ -27,28 +29,55 @@
 <label><span data-t="discord"></span> <input type="checkbox" id="discord"></label>
 <label><span data-t="onTop"></span> <input type="checkbox" id="onTop"></label>
 <label><span data-t="startup"></span> <input type="checkbox" id="startup"></label>
+<div class="row"><span id="version"></span> <button id="update" data-t="check"></button></div>
+<p id="updateMsg" role="status"></p>
 <p data-t="note"></p>
 <script>
 const { ipcRenderer } = require('electron');
 const TEXT = {
   en: { title: 'Clawd settings', lang: 'Language', size: 'Size', small: 'Small', medium: 'Medium', normal: 'Normal', large: 'Large',
-        narrate: 'Narrate Claude Code activity', approvals: 'Approve permissions from Clawd', discord: 'Show status on Discord', onTop: 'Always on top', startup: 'Start with Windows', note: 'Changes apply right away.' },
+        narrate: 'Narrate Claude Code activity', approvals: 'Approve permissions from Clawd', discord: 'Show status on Discord', onTop: 'Always on top', startup: 'Start with Windows', note: 'Changes apply right away.',
+        version: 'Version', check: 'Check for updates', checking: 'Checking…', upToDate: 'You have the latest version.',
+        updateTo: v => `Update to ${v}`, changes: n => `Update (${n} new change${n === 1 ? '' : 's'})`, updating: 'Updating… Clawd will restart by himself.', failed: 'Couldn\'t update: ' },
   es: { title: 'Configuración de Clawd', lang: 'Idioma', size: 'Tamaño', small: 'Pequeño', medium: 'Mediano', normal: 'Normal', large: 'Grande',
-        narrate: 'Narrar la actividad de Claude Code', approvals: 'Aprobar permisos desde Clawd', discord: 'Mostrar estado en Discord', onTop: 'Siempre visible', startup: 'Iniciar con Windows', note: 'Los cambios se aplican al instante.' },
+        narrate: 'Narrar la actividad de Claude Code', approvals: 'Aprobar permisos desde Clawd', discord: 'Mostrar estado en Discord', onTop: 'Siempre visible', startup: 'Iniciar con Windows', note: 'Los cambios se aplican al instante.',
+        version: 'Versión', check: 'Buscar actualizaciones', checking: 'Buscando…', upToDate: 'Tienes la última versión.',
+        updateTo: v => `Actualizar a ${v}`, changes: n => `Actualizar (${n} cambio${n === 1 ? '' : 's'} nuevo${n === 1 ? '' : 's'})`, updating: 'Actualizando… Clawd se reiniciará solo.', failed: 'No se pudo actualizar: ' },
 };
 function translate(lang) {
   const t = TEXT[lang] || TEXT.en;
   document.documentElement.lang = lang;
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+  document.getElementById('version').textContent = `${t.version} ${version}`;
 }
+let version = '', lang = 'en', found = null;
+const tr = () => TEXT[lang] || TEXT.en, updateBtn = document.getElementById('update'), updateMsg = document.getElementById('updateMsg');
+const errText = e => String(e.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+updateBtn.onclick = async () => {
+  updateBtn.disabled = true;
+  try {
+    if (!found) {
+      updateMsg.textContent = tr().checking;
+      const r = await ipcRenderer.invoke('update:check');
+      updateMsg.textContent = r.newer ? '' : tr().upToDate;
+      if (r.newer) { found = r; delete updateBtn.dataset.t; updateBtn.textContent = r.latest ? tr().updateTo(r.latest) : tr().changes(r.behind); }
+    } else {
+      updateMsg.textContent = tr().updating;
+      await ipcRenderer.invoke('update:install');
+      return; // Clawd quits and comes back
+    }
+  } catch (e) { updateMsg.textContent = tr().failed + errText(e); }
+  updateBtn.disabled = false;
+};
 ipcRenderer.invoke('config:get').then(c => {
+  version = c.version; lang = c.lang;
   translate(c.lang);
   for (const el of document.querySelectorAll('select, input')) {
     if (el.type === 'checkbox') el.checked = c[el.id]; else el.value = c[el.id];
     el.onchange = () => {
       const v = el.type === 'checkbox' ? el.checked : el.id === 'lang' ? el.value : Number(el.value);
       ipcRenderer.invoke('config:set', el.id, v);
-      if (el.id === 'lang') translate(v);
+      if (el.id === 'lang') translate(lang = v);
     };
   }
 });
