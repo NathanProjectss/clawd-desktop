@@ -56,7 +56,7 @@ npm run shortcut       # opcional: un icono de Clawd en tu escritorio para abrir
 npm start
 ```
 
-Usa el instalador o la copia del código, no los dos: el que se inicia último apunta los hooks de Claude Code hacia sí mismo.
+Usa el instalador o la copia del código, no los dos: el que se inicia último apunta los hooks de Claude Code hacia sí mismo. Desinstalar la app instalada no toca los hooks de la copia del código.
 
 ## Cómo obtener los sprites
 

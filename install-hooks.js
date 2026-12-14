@@ -17,9 +17,10 @@ function install({ uninstall = false, codeDir = __dirname, dataDir = __dirname }
     // Waits for your Allow / Deny click (up to 25s), so it can't be async.
     PermissionRequest: { hooks: [{ type: 'command', command: approveCmd, timeout: 30 }] },
   };
-  // Clawd's hooks, including ones from another copy (the dev folder vs. the installed app), so events aren't narrated twice.
+  // Installing replaces Clawd's hooks from any copy (the source folder vs. the installed app), so events aren't narrated
+  // twice. Uninstalling removes only this copy's, so removing the installed app doesn't unhook a source copy.
   const isClawd = h => h.command === cmd || h.command === approveCmd ||
-    (/[\\/](hook|approve)\.js"?$/.test(h.command || '') && /clawd/i.test(h.command || ''));
+    (!uninstall && /[\\/](hook|approve)\.js"?$/.test(h.command || '') && /clawd/i.test(h.command || ''));
 
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const settings = before ? JSON.parse(before) : {};
@@ -41,7 +42,10 @@ function install({ uninstall = false, codeDir = __dirname, dataDir = __dirname }
   // The chat channel: an MCP config for channel.js, plus a `claude-clawd` launcher next to claude.exe (already on PATH).
   const mcpFile = path.join(dataDir, 'clawd-mcp.json');
   const launcher = path.join(os.homedir(), '.local', 'bin', 'claude-clawd.cmd');
-  if (uninstall) { fs.rmSync(launcher, { force: true }); fs.rmSync(mcpFile, { force: true }); }
+  if (uninstall) {
+    fs.rmSync(mcpFile, { force: true });
+    if (fs.existsSync(launcher) && fs.readFileSync(launcher, 'utf8').includes(mcpFile)) fs.rmSync(launcher); // only if it's ours
+  }
   else {
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { clawd: { command: 'node', args: [path.join(codeDir, 'channel.js')] } } }, null, 2));

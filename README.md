@@ -56,7 +56,7 @@ npm run shortcut       # optional: a Clawd icon on your desktop to open him
 npm start
 ```
 
-Use either the installer or the source copy: whichever starts last points Claude Code's hooks at itself.
+Use either the installer or the source copy: whichever starts last points Claude Code's hooks at itself. Uninstalling the installed app leaves a source copy's hooks alone.
 
 ## Getting the sprites
 

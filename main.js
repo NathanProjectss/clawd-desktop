@@ -71,8 +71,8 @@ app.whenReady().then(() => {
   win.setIgnoreMouseEvents(true, { forward: true }); // renderer turns clicks back on over Clawd/bubble/input
   win.loadFile('clawd.html');
   updateSprites();
-  // Installed: connect to Claude Code by itself (only writes when the hooks are missing or point elsewhere). From source: npm run hooks:install.
-  if (app.isPackaged) try { install({ codeDir: CODE, dataDir: DATA }); } catch (e) { console.error('Could not add Clawd\'s hooks:', e.message); }
+  // Every start (installed or from source) points Claude Code at this copy; only writes if something changed.
+  try { install({ codeDir: CODE, dataDir: DATA }); } catch (e) { console.error('Could not add Clawd\'s hooks:', e.message); }
 
   http.createServer((req, res) => {
     // Hooks and the channel never send an Origin header; browsers always do, so web pages can't use the bridge.
