@@ -2,7 +2,7 @@
 
 const TEXT = {
   en: { hi: 'Hi! Click me to talk.', thinking: s => `thinking… ${s}s`, onIt: 'On it!', failed: x => `${x} failed. Retrying…`,
-        needsYou: 'Claude needs you!', done: 'Done!', jump: 'Click to go to the terminal', noReply: '(no reply)', linked: d => `Linked to Claude Code in ${d}! Click me to talk.`,
+        needsYou: 'Claude needs you!', helpers: n => `${n} helper${n === 1 ? '' : 's'} working`, done: 'Done!', jump: 'Click to go to the terminal', noReply: '(no reply)', linked: d => `Linked to Claude Code in ${d}! Click me to talk.`,
         reads: 'READS', writes: 'WRITES', edits: 'EDITS', runs: 'RUNS', searches: 'SEARCHES', browses: 'BROWSES', helper: 'SENDS A HELPER:', uses: 'USES',
         input: 'Talk to Clawd', placeholder: 'Talk to Clawd… (Enter to send, ↑ for earlier messages, "usage" for your limits, Esc to close)', sprite: 'Clawd. Click to talk, right-click for menu.',
         permAsk: (tool, what) => `Allow ${tool}? ${what}`, allow: 'Allow', deny: 'Deny', inTerminal: s => `Ask in terminal (${s}s)`,
@@ -10,7 +10,7 @@ const TEXT = {
         noSprites: 'Getting my sprites from the Claude app…', noApp: "I can't find my sprites. Install the Claude desktop app, then run: npm run sprites",
         historyEmpty: 'No chat yet. Click me to talk.', you: 'You' },
   es: { hi: '¡Hola! Haz clic para hablar.', thinking: s => `pensando… ${s}s`, onIt: '¡Manos a la obra!', failed: x => `${x} falló. Reintentando…`,
-        needsYou: '¡Claude te necesita!', done: '¡Listo!', jump: 'Haz clic para ir a la terminal', noReply: '(sin respuesta)', linked: d => `¡Conectado a Claude Code en ${d}! Haz clic para hablar.`,
+        needsYou: '¡Claude te necesita!', helpers: n => `${n} ayudante${n === 1 ? '' : 's'} trabajando`, done: '¡Listo!', jump: 'Haz clic para ir a la terminal', noReply: '(sin respuesta)', linked: d => `¡Conectado a Claude Code en ${d}! Haz clic para hablar.`,
         reads: 'LEE', writes: 'ESCRIBE', edits: 'EDITA', runs: 'EJECUTA', searches: 'BUSCA', browses: 'NAVEGA', helper: 'ENVÍA UN AYUDANTE:', uses: 'USA',
         input: 'Habla con Clawd', placeholder: 'Habla con Clawd… (Enter para enviar, ↑ para mensajes anteriores, "uso" para tus límites, Esc para cerrar)', sprite: 'Clawd. Clic para hablar, clic derecho para el menú.',
         permAsk: (tool, what) => `¿Permitir ${tool}? ${what}`, allow: 'Permitir', deny: 'Denegar', inTerminal: s => `Preguntar en la terminal (${s}s)`,

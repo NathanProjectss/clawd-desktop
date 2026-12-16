@@ -56,13 +56,16 @@ const t = () => TEXT[config.lang] || TEXT.en;
 try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG, 'utf8'))); } catch {}
 // From source Electron runs as electron.exe + this folder, so the login item needs both; installed, Clawd.exe is enough.
 const loginItem = app.isPackaged ? { path: process.execPath } : { path: process.execPath, args: [app.getAppPath()] };
+// The window reaches LEFT px further left than Clawd's own 320px, as room for the mini Clawds (one per running agent).
+// config.pos and corner() are where Clawd's 320px part goes, so his spot on screen doesn't change.
+const LEFT = 160;
 const corner = () => { const { workArea: a } = screen.getPrimaryDisplay(); return [a.x + a.width - 340, a.y + a.height - 400]; };
 
 app.whenReady().then(() => {
   // Back where it was dragged last, unless that spot is no longer on any screen.
   const [x, y] = onScreen(config.pos, screen.getAllDisplays().map(d => d.workArea)) ? config.pos : corner();
   win = new BrowserWindow({
-    width: 320, height: 400, x, y,
+    width: 320 + LEFT, height: 400, x: x - LEFT, y,
     transparent: true, frame: false, resizable: false, skipTaskbar: true, hasShadow: false,
     // nodeIntegration is fine here: the page is our own local file and all text is shown via textContent
     webPreferences: { nodeIntegration: true, contextIsolation: false },
@@ -240,7 +243,7 @@ function openSettings() {
   settingsWin.on('closed', () => { settingsWin = null; });
 }
 function showClawd() { win.show(); win.moveTop(); win.setAlwaysOnTop(config.onTop, 'screen-saver'); }
-function toCorner() { win.setPosition(...corner()); config.pos = null; save(); showClawd(); }
+function toCorner() { const [x, y] = corner(); win.setPosition(x - LEFT, y); config.pos = null; save(); showClawd(); }
 
 // The same menu on right-click and on the tray icon; the tray's also has Show and Move back to the corner.
 const menu = fromTray => Menu.buildFromTemplate([
@@ -258,7 +261,7 @@ const menu = fromTray => Menu.buildFromTemplate([
 ipcMain.on('data-dir', e => { e.returnValue = DATA; });
 ipcMain.on('through', (_, v) => win.setIgnoreMouseEvents(v, { forward: true }));
 ipcMain.on('move', (_, dx, dy) => { const [x, y] = win.getPosition(); win.setPosition(x + dx, y + dy); });
-ipcMain.on('moved', () => { config.pos = win.getPosition(); save(); });
+ipcMain.on('moved', () => { const [x, y] = win.getPosition(); config.pos = [x + LEFT, y]; save(); });
 ipcMain.on('focus', (_, pid) => focusTerminal(pid));
 // Plan usage from Claude Code's own /usage (print mode answers it locally, no tokens spent). Keeps the "Current …" lines.
 ipcMain.handle('usage', () => new Promise(done => {

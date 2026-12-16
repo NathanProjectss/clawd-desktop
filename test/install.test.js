@@ -23,7 +23,7 @@ test('uninstalling one copy leaves the other copy and other tools alone', () => 
     assert.ok(fs.existsSync(launcher));
     install(src);                       // source copy starts again and takes over
     install({ ...app, uninstall: true }); // uninstalling the app: the source copy keeps working
-    assert.equal(commands().filter(c => c.includes('clawd-companion')).length, 7);
+    assert.equal(commands().filter(c => c.includes('clawd-companion')).length, 9);
     assert.ok(fs.readFileSync(launcher, 'utf8').includes(src.dataDir));
     assert.ok(commands().includes('node "C:/capri/capri-hook.js"'));
   } finally {

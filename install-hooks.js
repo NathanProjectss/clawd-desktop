@@ -13,6 +13,7 @@ function install({ uninstall = false, codeDir = __dirname, dataDir = __dirname }
   const HOOKS = {
     UserPromptSubmit: { hooks: [narrate] }, PreToolUse: { hooks: [narrate] }, PostToolUseFailure: { hooks: [narrate] },
     Notification: { hooks: [narrate] }, Stop: { hooks: [narrate] },
+    SubagentStart: { hooks: [narrate] }, SubagentStop: { hooks: [narrate] }, // a mini Clawd per running agent
     PostToolUse: { matcher: 'Bash|PowerShell', hooks: [narrate] }, // only to spot passing test runs
     // Waits for your Allow / Deny click (up to 25s), so it can't be async.
     PermissionRequest: { hooks: [{ type: 'command', command: approveCmd, timeout: 30 }] },
