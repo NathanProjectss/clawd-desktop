@@ -1,7 +1,8 @@
-// Creates clawd.ico (Clawd waving, from sprites.json) and a "Clawd" shortcut on the desktop that opens him.
+// Creates clawd.ico + clawd.png (Clawd waving, from sprites.json) and a shortcut that opens him: "Clawd" on the
+// desktop on Windows, an app-menu entry (and a desktop icon, if you have a Desktop folder) on Linux.
 // Usage: node make-shortcut.js [frame]   (frame = which Waving frame to use for the icon)
-//        node make-shortcut.js --icon <file.ico>   only writes the icon (npm run dist uses it for Clawd.exe and the installer)
-const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+//        node make-shortcut.js --icon <file.ico>   only writes the icon, plus a .png beside it (npm run dist uses them)
+const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib'), { execFileSync } = require('child_process');
 const s = require('./sprites.json').Waving;
 const iconAt = process.argv.indexOf('--icon'), iconOnly = iconAt >= 0;
 const FRAME = Number(iconOnly ? 6 : process.argv[2] ?? 6);
@@ -48,10 +49,42 @@ sizes.forEach((n, i) => {
   dir.writeUInt32LE(images[i].length, e + 8); dir.writeUInt32LE(offset, e + 12);
   offset += images[i].length;
 });
+// The 256px image again as a PNG, for Linux (app menus and the AppImage/.deb icon).
+function png(size, bmp) {
+  const raw = Buffer.alloc(size * (size * 4 + 1)); // each row: filter byte 0, then RGBA
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const s0 = 40 + ((size - 1 - y) * size + x) * 4, d = y * (size * 4 + 1) + 1 + x * 4; // BMP is bottom-up BGRA
+    raw[d] = bmp[s0 + 2]; raw[d + 1] = bmp[s0 + 1]; raw[d + 2] = bmp[s0]; raw[d + 3] = bmp[s0 + 3];
+  }
+  const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const crc = b => { let c = ~0; for (const v of b) c = table[(c ^ v) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  const chunk = (type, data) => { const td = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(8 + td.length);
+    out.writeUInt32BE(data.length, 0); td.copy(out, 4); out.writeUInt32BE(crc(td), 4 + td.length); return out; };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 6; // 8-bit RGBA
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 const ico = iconOnly ? path.resolve(process.argv[iconAt + 1]) : path.join(__dirname, 'clawd.ico');
+const pngFile = ico.replace(/\.ico$/i, '') + '.png';
 fs.mkdirSync(path.dirname(ico), { recursive: true });
 fs.writeFileSync(ico, Buffer.concat([dir, ...images]));
-if (iconOnly) { console.log(`Icon: ${ico}`); process.exit(0); }
+fs.writeFileSync(pngFile, png(256, images.at(-1)));
+if (iconOnly) { console.log(`Icon: ${ico}\nIcon: ${pngFile}`); process.exit(0); }
+
+if (process.platform === 'linux') {
+  const electron = require('electron');
+  const entry = `[Desktop Entry]\nType=Application\nName=Clawd\nComment=Your Claude Code desktop pet\n` +
+    `Exec="${electron}" "${__dirname}"\nIcon=${pngFile}\nCategories=Utility;\nTerminal=false\n`;
+  const menuFile = path.join(os.homedir(), '.local', 'share', 'applications', 'clawd.desktop');
+  fs.mkdirSync(path.dirname(menuFile), { recursive: true });
+  fs.writeFileSync(menuFile, entry, { mode: 0o755 });
+  let desk = path.join(os.homedir(), 'Desktop');
+  try { desk = execFileSync('xdg-user-dir', ['DESKTOP'], { encoding: 'utf8' }).trim() || desk; } catch {}
+  const deskFile = path.join(desk, 'clawd.desktop');
+  if (fs.existsSync(desk)) fs.writeFileSync(deskFile, entry, { mode: 0o755 }); // GNOME: right-click it, Allow Launching
+  console.log(`Icon: ${pngFile}\nApp menu: ${menuFile}${fs.existsSync(deskFile) ? `\nDesktop: ${deskFile}` : ''}`);
+  process.exit(0);
+}
 
 // The shortcut runs Electron on this folder directly, so no console window appears.
 const electron = require('electron'); // outside Electron this is the path to electron.exe

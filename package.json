@@ -11,7 +11,8 @@
     "shortcut": "node make-shortcut.js",
     "moods": "node render-moods.js",
     "test": "node --test test/",
-    "dist": "node make-shortcut.js --icon build/icon.ico && electron-builder --win nsis"
+    "dist": "node make-shortcut.js --icon build/icon.ico && electron-builder --win nsis",
+    "dist:linux": "node make-shortcut.js --icon build/icon.ico && electron-builder --linux AppImage deb"
   },
   "devDependencies": {
     "electron": "^45.6.1",
@@ -61,6 +62,21 @@
       "runAfterFinish": true,
       "include": "build/installer.nsh",
       "artifactName": "Clawd-Setup-${version}.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "synopsis": "Your Claude Code desktop pet"
+    },
+    "appImage": {
+      "artifactName": "Clawd-${version}.AppImage"
+    },
+    "deb": {
+      "artifactName": "clawd_${version}_amd64.deb"
     }
   }
 }

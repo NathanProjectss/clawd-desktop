@@ -80,4 +80,19 @@ const newerVersion = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map
   for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
   return false; };
 
-module.exports = { isUsageQuestion, newerVersion, TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix, permissionOutput, onScreen };
+// Where the Discord app listens: a named pipe on Windows; elsewhere a socket in the runtime or temp folder
+// (Flatpak and Snap Discord put theirs in a subfolder).
+const discordPipes = (platform = process.platform, env = process.env) => {
+  const ten = d => Array.from({ length: 10 }, (_, i) => `${d}discord-ipc-${i}`);
+  if (platform === 'win32') return ten('\\\\?\\pipe\\');
+  return [...new Set([env.XDG_RUNTIME_DIR, env.TMPDIR, env.TMP, env.TEMP, '/tmp'].filter(Boolean).map(d => d.replace(/\/$/, '')))]
+    .flatMap(d => [d, `${d}/app/com.discordapp.Discord`, `${d}/snap.discord`]).flatMap(d => ten(d + '/'));
+};
+// The claude-clawd command: a .cmd on Windows, a shell script elsewhere.
+const launcherScript = (platform, mcpFile) => platform === 'win32'
+  ? '@echo off\r\nrem Claude Code linked to Clawd: what you type to Clawd arrives in this session.\r\n' +
+    `claude --mcp-config "${mcpFile}" --dangerously-load-development-channels server:clawd %*\r\n`
+  : '#!/bin/sh\n# Claude Code linked to Clawd: what you type to Clawd arrives in this session.\n' +
+    `exec claude --mcp-config "${mcpFile}" --dangerously-load-development-channels server:clawd "$@"\n`;
+
+module.exports = { discordPipes, launcherScript, isUsageQuestion, newerVersion, TEXT, short, base, describe, toolMood, isTestCommand, projectPrefix, permissionOutput, onScreen };

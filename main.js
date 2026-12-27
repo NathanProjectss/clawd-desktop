@@ -2,7 +2,9 @@
 //  - Claude Code hook events (hook.js), which Clawd narrates;
 //  - permission questions (approve.js), which Clawd shows with Allow / Deny buttons;
 //  - the chat channel (channel.js), which links Clawd to a live Claude Code terminal session started with claude-clawd.
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen, net } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen, net, shell } = require('electron');
+const LINUX = process.platform === 'linux';
+if (LINUX) app.commandLine.appendSwitch('enable-transparent-visuals'); // see-through window (needs a compositing desktop)
 const { promisify } = require('util'), execFile = promisify(require('child_process').execFile);
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process');
 const { onScreen, newerVersion } = require('./lib');
@@ -56,6 +58,16 @@ const t = () => TEXT[config.lang] || TEXT.en;
 try { Object.assign(config, JSON.parse(fs.readFileSync(CONFIG, 'utf8'))); } catch {}
 // From source Electron runs as electron.exe + this folder, so the login item needs both; installed, Clawd.exe is enough.
 const loginItem = app.isPackaged ? { path: process.execPath } : { path: process.execPath, args: [app.getAppPath()] };
+// Linux has no login items in Electron: an autostart entry does the same job.
+const AUTOSTART = path.join(os.homedir(), '.config', 'autostart', 'clawd.desktop');
+const startupOn = () => LINUX ? fs.existsSync(AUTOSTART) : app.getLoginItemSettings(loginItem).openAtLogin;
+function setStartup(on) {
+  if (!LINUX) return app.setLoginItemSettings({ ...loginItem, openAtLogin: on });
+  if (!on) return fs.rmSync(AUTOSTART, { force: true });
+  const exec = [process.env.APPIMAGE || loginItem.path, ...(loginItem.args || [])].map(a => `"${a}"`).join(' ');
+  fs.mkdirSync(path.dirname(AUTOSTART), { recursive: true });
+  fs.writeFileSync(AUTOSTART, `[Desktop Entry]\nType=Application\nName=Clawd\nComment=Your Claude Code desktop pet\nExec=${exec}\nX-GNOME-Autostart-enabled=true\n`);
+}
 // The window reaches LEFT px further left than Clawd's own 320px, as room for the mini Clawds (one per running agent).
 // config.pos and corner() are where Clawd's 320px part goes, so his spot on screen doesn't change.
 const LEFT = 160;
@@ -73,6 +85,13 @@ app.whenReady().then(() => {
   win.setAlwaysOnTop(config.onTop, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true }); // renderer turns clicks back on over Clawd/bubble/input
   win.loadFile('clawd.html');
+  // A click-through window on Linux gets no mouse moves, so the page can't tell when the pointer reaches Clawd.
+  // Tell it where the pointer is instead; it answers with 'through' like on Windows.
+  if (LINUX) { let last = '';
+    setInterval(() => { const p = screen.getCursorScreenPoint(), b = win.getBounds();
+      const inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height;
+      const at = inside ? [p.x - b.x, p.y - b.y] : [-1, -1];
+      if (String(at) !== last) { last = String(at); win.webContents.send('cursor', ...at); } }, 50); }
   updateSprites();
   // Every start (installed or from source) points Claude Code at this copy; only writes if something changed.
   try { install({ codeDir: CODE, dataDir: DATA }); } catch (e) { console.error('Could not add Clawd\'s hooks:', e.message); }
@@ -159,9 +178,10 @@ ipcMain.handle('ask', (_, text) => new Promise(resolve => {
   ch.res.write(JSON.stringify({ text }) + '\n');
 }));
 
-ipcMain.handle('config:get', () => ({ ...config, startup: app.getLoginItemSettings(loginItem).openAtLogin, version: app.getVersion() }));
+ipcMain.handle('config:get', () => ({ ...config, startup: startupOn(), version: app.getVersion() }));
 // Updates. Installed: download the newest installer from GitHub Releases and run it (it replaces this copy and starts
-// Clawd again; hooks and settings are kept). From source: git pull + npm install, then restart.
+// Clawd again; hooks and settings are kept). Linux AppImage: swap in the new AppImage and restart; Linux .deb: open the
+// release page to install it by hand (it needs your password). From source: git pull + npm install, then restart.
 const REPO = 'NathanProjectss/clawd-desktop';
 let download = null;
 const git = (...args) => execFile('git', args, { cwd: __dirname, windowsHide: true });
@@ -174,7 +194,8 @@ ipcMain.handle('update:check', async () => {
   const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'clawd-desktop' } });
   if (!r.ok) throw new Error(`GitHub: ${r.status}`);
   const rel = await r.json(), latest = rel.tag_name.replace(/^v/, '');
-  download = rel.assets.find(a => /^Clawd-Setup-[\d.]+\.exe$/.test(a.name))?.browser_download_url;
+  const asset = LINUX ? /^Clawd-[\d.]+\.AppImage$/ : /^Clawd-Setup-[\d.]+\.exe$/;
+  download = rel.assets.find(a => asset.test(a.name))?.browser_download_url;
   return { newer: !!download && newerVersion(latest, app.getVersion()), latest };
 });
 ipcMain.handle('update:install', async () => {
@@ -183,16 +204,23 @@ ipcMain.handle('update:install', async () => {
     await promisify(require('child_process').exec)('npm install --no-audit --no-fund', { cwd: __dirname, windowsHide: true });
     app.relaunch(); return app.exit(0);
   }
+  if (LINUX && !process.env.APPIMAGE) { shell.openExternal(`https://github.com/${REPO}/releases/latest`); return 'opened'; }
   if (!download?.startsWith(`https://github.com/${REPO}/releases/download/`)) throw new Error('no installer found');
   const r = await net.fetch(download);
   if (!r.ok) throw new Error(`download: ${r.status}`);
+  const data = Buffer.from(await r.arrayBuffer());
+  if (LINUX) { // the running AppImage stays mounted, so its file can be replaced underneath it
+    const next = process.env.APPIMAGE + '.new';
+    fs.writeFileSync(next, data, { mode: 0o755 }); fs.renameSync(next, process.env.APPIMAGE);
+    app.relaunch({ execPath: process.env.APPIMAGE }); return app.exit(0);
+  }
   const file = path.join(os.tmpdir(), path.basename(new URL(download).pathname));
-  fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+  fs.writeFileSync(file, data);
   spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
   app.quit(); // the installer can't replace Clawd while he's running
 });
 ipcMain.handle('config:set', (_, key, value) => {
-  if (key === 'startup') return app.setLoginItemSettings({ ...loginItem, openAtLogin: !!value });
+  if (key === 'startup') return setStartup(!!value);
   if (key === 'pos' || !(key in config) || typeof value !== typeof config[key]) return;
   if (key === 'lang' && !(value in TEXT)) return;
   config[key] = value;
@@ -209,7 +237,8 @@ function save() {
 // Bring a Claude Code session's terminal to the front. The hook's parent shares the session's console; with Windows
 // Terminal that console's window is a hidden stand-in whose root owner is the real terminal window.
 function focusTerminal(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return;
+  // shortcut: Windows only; on Linux there's no common way to raise another app's window, so the bubble click does nothing.
+  if (process.platform !== 'win32' || !Number.isInteger(pid) || pid <= 0) return;
   // shortcut: brings up the right window but doesn't switch Windows Terminal tabs.
   const ps = `Add-Type -Name W -Namespace C -MemberDefinition '
     [DllImport("kernel32.dll")] public static extern bool FreeConsole();
@@ -232,6 +261,15 @@ function focusTerminal(pid) {
 }
 function runClaudeClawd() {
   const cwd = lastCwd && fs.existsSync(lastCwd) ? lastCwd : os.homedir();
+  if (LINUX) { // the first terminal app that's installed, running claude-clawd and then staying open
+    const run = ['sh', '-c', `"$HOME/.local/bin/claude-clawd"; exec "\${SHELL:-sh}"`];
+    const terminals = [['x-terminal-emulator', '-e'], ['gnome-terminal', '--'], ['konsole', '-e'], ['xfce4-terminal', '-x'],
+      ['kitty'], ['alacritty', '-e'], ['wezterm', 'start', '--'], ['xterm', '-e']];
+    (function next(i) { if (i >= terminals.length) return;
+      const [cmd, ...flag] = terminals[i];
+      spawn(cmd, [...flag, ...run], { cwd, detached: true, stdio: 'ignore' }).on('error', () => next(i + 1)).unref(); })(0);
+    return;
+  }
   // "start" opens a new console window (Windows Terminal if it's the default), running claude-clawd in that folder.
   spawn('cmd.exe', ['/c start "Claude + Clawd" cmd /k claude-clawd'], { cwd, windowsVerbatimArguments: true, detached: true, stdio: 'ignore' }).unref();
 }
@@ -304,4 +342,7 @@ ipcMain.on('tray-icon', (_, dataUrl) => {
   tray.setToolTip('Clawd');
   tray.on('click', showClawd);
   tray.on('right-click', () => tray.popUpContextMenu(menu(true)));
+  // Linux tray icons (AppIndicator) send no clicks: they only show a menu set ahead of time, so keep it current.
+  // shortcut: refreshed every 2s, so a newly linked terminal can take that long to show up there.
+  if (LINUX) { tray.setContextMenu(menu(true)); setInterval(() => tray.setContextMenu(menu(true)), 2000); }
 });

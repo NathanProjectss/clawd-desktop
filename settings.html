@@ -38,11 +38,11 @@ const TEXT = {
   en: { title: 'Clawd settings', lang: 'Language', size: 'Size', small: 'Small', medium: 'Medium', normal: 'Normal', large: 'Large',
         narrate: 'Narrate Claude Code activity', approvals: 'Approve permissions from Clawd', discord: 'Show status on Discord', onTop: 'Always on top', startup: 'Start with Windows', note: 'Changes apply right away.',
         version: 'Version', check: 'Check for updates', checking: 'Checking…', upToDate: 'You have the latest version.',
-        updateTo: v => `Update to ${v}`, changes: n => `Update (${n} new change${n === 1 ? '' : 's'})`, updating: 'Updating… Clawd will restart by himself.', failed: 'Couldn\'t update: ' },
+        updateTo: v => `Update to ${v}`, changes: n => `Update (${n} new change${n === 1 ? '' : 's'})`, updating: 'Updating… Clawd will restart by himself.', openedPage: 'Opened the download page. Install the new .deb from there.', failed: 'Couldn\'t update: ' },
   es: { title: 'Configuración de Clawd', lang: 'Idioma', size: 'Tamaño', small: 'Pequeño', medium: 'Mediano', normal: 'Normal', large: 'Grande',
         narrate: 'Narrar la actividad de Claude Code', approvals: 'Aprobar permisos desde Clawd', discord: 'Mostrar estado en Discord', onTop: 'Siempre visible', startup: 'Iniciar con Windows', note: 'Los cambios se aplican al instante.',
         version: 'Versión', check: 'Buscar actualizaciones', checking: 'Buscando…', upToDate: 'Tienes la última versión.',
-        updateTo: v => `Actualizar a ${v}`, changes: n => `Actualizar (${n} cambio${n === 1 ? '' : 's'} nuevo${n === 1 ? '' : 's'})`, updating: 'Actualizando… Clawd se reiniciará solo.', failed: 'No se pudo actualizar: ' },
+        updateTo: v => `Actualizar a ${v}`, changes: n => `Actualizar (${n} cambio${n === 1 ? '' : 's'} nuevo${n === 1 ? '' : 's'})`, updating: 'Actualizando… Clawd se reiniciará solo.', openedPage: 'Abrí la página de descarga. Instala el nuevo .deb desde ahí.', failed: 'No se pudo actualizar: ' },
 };
 function translate(lang) {
   const t = TEXT[lang] || TEXT.en;
@@ -63,8 +63,8 @@ updateBtn.onclick = async () => {
       if (r.newer) { found = r; delete updateBtn.dataset.t; updateBtn.textContent = r.latest ? tr().updateTo(r.latest) : tr().changes(r.behind); }
     } else {
       updateMsg.textContent = tr().updating;
-      await ipcRenderer.invoke('update:install');
-      return; // Clawd quits and comes back
+      if (await ipcRenderer.invoke('update:install') === 'opened') { updateMsg.textContent = tr().openedPage; updateBtn.disabled = false; }
+      return; // otherwise Clawd quits and comes back
     }
   } catch (e) { updateMsg.textContent = tr().failed + errText(e); }
   updateBtn.disabled = false;

@@ -1,6 +1,6 @@
 // Discord Rich Presence ("Playing Clawd · Coding") over Discord's local pipe. The protocol is tiny, so no library:
 // each message is [op uint32][length uint32][JSON]. op 0 handshake, 1 command, 2 close, 3 ping, 4 pong.
-const net = require('net');
+const net = require('net'), { discordPipes } = require('./lib');
 
 let clientId = null, sock = null, ready = false, wanted = null, sent = undefined, lastSend = 0, timer = null;
 
@@ -12,8 +12,9 @@ function frame(op, data) {
 
 // Discord listens on discord-ipc-0..9 (one per running client); try them in order, retry later if none answers.
 function connect(i = 0) {
-  if (i > 9) { setTimeout(connect, 30000).unref(); return; }
-  const s = net.createConnection(`\\\\?\\pipe\\discord-ipc-${i}`);
+  const pipes = discordPipes();
+  if (i >= pipes.length) { setTimeout(connect, 30000).unref(); return; }
+  const s = net.createConnection(pipes[i]);
   let buf = Buffer.alloc(0), opened = false;
   s.on('connect', () => { opened = true; sock = s; s.write(frame(0, { v: 1, client_id: clientId })); });
   s.on('data', d => {

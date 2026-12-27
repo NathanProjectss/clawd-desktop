@@ -263,10 +263,10 @@ ipcRenderer.on('history', () => {
 
 // Clicks pass through the empty parts of the window to whatever is behind it.
 let through = true;
-document.addEventListener('mousemove', e => {
-  const t = e.target === document.body || e.target === document.documentElement;
-  if (t !== through) ipcRenderer.send('through', through = t);
-});
+const setThrough = el => { const t = !el || el === document.body || el === document.documentElement;
+  if (t !== through) ipcRenderer.send('through', through = t); };
+document.addEventListener('mousemove', e => setThrough(e.target));
+ipcRenderer.on('cursor', (_, x, y) => drag || setThrough(x < 0 ? null : document.elementFromPoint(x, y))); // Linux: main.js says where the pointer is
 
 // Drag to move, click to talk, right-click for the menu.
 let drag = null, moved = false;

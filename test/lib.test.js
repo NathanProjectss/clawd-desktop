@@ -87,3 +87,16 @@ test('version comparison', () => {
   assert.ok(!newerVersion('0.1.0', '0.1.0'));
   assert.ok(!newerVersion('0.1.0', '0.2.0'));
 });
+
+test('Linux: Discord sockets and the claude-clawd shell script', () => {
+  const { discordPipes, launcherScript } = require('../lib');
+  const pipes = discordPipes('linux', { XDG_RUNTIME_DIR: '/run/user/1000/' });
+  assert.equal(pipes[0], '/run/user/1000/discord-ipc-0');
+  assert.ok(pipes.includes('/run/user/1000/app/com.discordapp.Discord/discord-ipc-0')); // Flatpak
+  assert.ok(pipes.includes('/tmp/discord-ipc-9'));
+  assert.equal(discordPipes('win32', {})[0], '\\\\?\\pipe\\discord-ipc-0');
+  const sh = launcherScript('linux', '/home/a/clawd-mcp.json');
+  assert.match(sh, /^#!\/bin\/sh\n/);
+  assert.match(sh, /exec claude --mcp-config "\/home\/a\/clawd-mcp\.json" .* "\$@"\n$/);
+  assert.match(launcherScript('win32', 'C:\\x.json'), /^@echo off\r\n.*%\*\r\n$/s);
+});

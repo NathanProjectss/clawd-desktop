@@ -29,7 +29,7 @@ A small desktop pet for Claude Code on Windows. Clawd, the Claude Code mascot, s
 
 ## Requirements
 
-- Windows 10 or 11
+- Windows 10 or 11, or Linux (see [Linux](#linux))
 - [Node.js](https://nodejs.org) 20 or newer (Claude Code runs Clawd's hooks with it, even with the installer)
 - [Claude Code](https://code.claude.com)
 - The [Claude desktop app](https://claude.ai/download). Clawd's sprites are read from it (see below).
@@ -57,6 +57,18 @@ npm start
 ```
 
 Use either the installer or the source copy: whichever starts last points Claude Code's hooks at itself. Uninstalling the installed app leaves a source copy's hooks alone.
+
+## Linux
+
+Clawd runs on Linux from source (the steps above work as they are) or from a Linux package built with `npm run dist:linux`, which makes an AppImage and a `.deb` in `dist/`.
+
+- **Sprites:** Clawd reads them from Anthropic's Claude desktop app for Linux (beta, Ubuntu and Debian; on Arch, the AUR package `claude-desktop`), at `/usr/lib/claude-desktop/resources/app.asar`. If it's somewhere else, run `npm run sprites -- /path/to/app.asar`. If you don't have the app on Linux, copy `sprites.json` over from a Windows or Mac computer that does.
+- **Shortcut:** `npm run shortcut` adds Clawd to your app menu (and puts an icon on your desktop if you have a Desktop folder; on GNOME, right-click it and choose **Allow Launching**).
+- **See-through window:** needs a desktop with compositing, which GNOME, KDE and most others have. Without it Clawd shows on a black square.
+- **Tray icon:** on GNOME it needs the AppIndicator extension. Linux tray icons only open the menu; they don't react to a plain click.
+- **Not on Linux:** clicking **Done!** doesn't bring the terminal to the front (there's no common way to do that on Linux). Everything else works the same.
+- **Updates:** the AppImage updates itself from **Settings → Check for updates**. With the `.deb`, that button opens the download page so you can install the new one.
+- **Uninstalling the .deb** doesn't remove Clawd's hooks from Claude Code; run `npm run hooks:uninstall` from a source copy, or remove the `hook.js` and `approve.js` lines from `~/.claude/settings.json`.
 
 ## Getting the sprites
 

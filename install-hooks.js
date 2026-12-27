@@ -1,11 +1,11 @@
 // Adds (or with --uninstall removes) Clawd's hooks in ~/.claude/settings.json. Keeps everyone else's hooks; writes a backup
 // before changing anything. Also used by the installed app, which runs install() on every start and with --uninstall-hooks
 // when it's uninstalled, so this only writes when something actually changes.
-const fs = require('fs'), path = require('path'), os = require('os');
+const fs = require('fs'), path = require('path'), os = require('os'), { launcherScript } = require('./lib');
 
 // codeDir: where hook.js / approve.js / channel.js live (outside the app archive when installed).
 // dataDir: where the chat's MCP config is written.
-function install({ uninstall = false, codeDir = __dirname, dataDir = __dirname } = {}) {
+function install({ uninstall = false, codeDir = __dirname, dataDir = __dirname, platform = process.platform } = {}) {
   const file = path.join(os.homedir(), '.claude', 'settings.json');
   const node = f => `node "${path.join(codeDir, f).replace(/\\/g, '/')}"`;
   const cmd = node('hook.js'), approveCmd = node('approve.js');
@@ -42,7 +42,7 @@ function install({ uninstall = false, codeDir = __dirname, dataDir = __dirname }
 
   // The chat channel: an MCP config for channel.js, plus a `claude-clawd` launcher next to claude.exe (already on PATH).
   const mcpFile = path.join(dataDir, 'clawd-mcp.json');
-  const launcher = path.join(os.homedir(), '.local', 'bin', 'claude-clawd.cmd');
+  const launcher = path.join(os.homedir(), '.local', 'bin', platform === 'win32' ? 'claude-clawd.cmd' : 'claude-clawd');
   if (uninstall) {
     fs.rmSync(mcpFile, { force: true });
     if (fs.existsSync(launcher) && fs.readFileSync(launcher, 'utf8').includes(mcpFile)) fs.rmSync(launcher); // only if it's ours
@@ -51,8 +51,8 @@ function install({ uninstall = false, codeDir = __dirname, dataDir = __dirname }
     fs.mkdirSync(dataDir, { recursive: true });
     fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { clawd: { command: 'node', args: [path.join(codeDir, 'channel.js')] } } }, null, 2));
     fs.mkdirSync(path.dirname(launcher), { recursive: true });
-    fs.writeFileSync(launcher, '@echo off\r\nrem Claude Code linked to Clawd: what you type to Clawd arrives in this session.\r\n' +
-      `claude --mcp-config "${mcpFile}" --dangerously-load-development-channels server:clawd %*\r\n`);
+    fs.writeFileSync(launcher, launcherScript(platform, mcpFile), { mode: 0o755 });
+    if (platform !== 'win32') fs.chmodSync(launcher, 0o755); // an existing file keeps its old mode otherwise
   }
   return { changed, file, launcher };
 }

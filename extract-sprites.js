@@ -6,6 +6,16 @@ const fs = require('fs'), path = require('path'), vm = require('vm');
 process.noAsar = true; // under Electron's Node (Clawd runs it that way), read app.asar as a plain file, not as a folder
 
 function findAsar() {
+  if (process.platform === 'linux') {
+    // Anthropic's .deb (beta) installs under /usr/lib/claude-desktop; ask the package manager (dpkg, or pacman for the
+    // Arch AUR package) in case a package put it elsewhere.
+    const tries = ['/usr/lib/claude-desktop/resources/app.asar', '/usr/lib/claude-desktop/app.asar', '/opt/Claude/resources/app.asar'];
+    for (const [cmd, ...args] of [['dpkg', '-L', 'claude-desktop'], ['pacman', '-Qlq', 'claude-desktop']])
+      try { tries.push(...require('child_process').execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(l => l.endsWith('/app.asar'))); } catch {}
+    const hit = tries.find(p => fs.existsSync(p));
+    if (hit) return hit;
+    throw new Error("Can't find the Claude desktop app. Pass the path to its app.asar, or copy sprites.json from another computer.");
+  }
   // Store install: WindowsApps can't be listed, so ask Windows where the package lives.
   try {
     const loc = require('child_process').execFileSync('powershell', ['-NoProfile', '-Command',

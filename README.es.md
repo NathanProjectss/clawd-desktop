@@ -29,7 +29,7 @@ Una pequeña mascota de escritorio para Claude Code en Windows. Clawd, la mascot
 
 ## Requisitos
 
-- Windows 10 u 11
+- Windows 10 u 11, o Linux (ver [Linux](#linux))
 - [Node.js](https://nodejs.org) 20 o más reciente (Claude Code ejecuta los hooks de Clawd con él, también con el instalador)
 - [Claude Code](https://code.claude.com)
 - La [app de escritorio de Claude](https://claude.ai/download). Los sprites de Clawd se leen de ella (ver abajo).
@@ -57,6 +57,18 @@ npm start
 ```
 
 Usa el instalador o la copia del código, no los dos: el que se inicia último apunta los hooks de Claude Code hacia sí mismo. Desinstalar la app instalada no toca los hooks de la copia del código.
+
+## Linux
+
+Clawd funciona en Linux desde el código (los pasos de arriba sirven tal cual) o con un paquete de Linux creado con `npm run dist:linux`, que genera un AppImage y un `.deb` en `dist/`.
+
+- **Sprites:** Clawd los lee de la app de escritorio de Claude para Linux de Anthropic (beta, Ubuntu y Debian; en Arch, el paquete `claude-desktop` del AUR), en `/usr/lib/claude-desktop/resources/app.asar`. Si está en otro lugar, ejecuta `npm run sprites -- /ruta/a/app.asar`. Si no tienes la app en Linux, copia `sprites.json` desde una computadora con Windows o Mac que la tenga.
+- **Acceso directo:** `npm run shortcut` agrega a Clawd al menú de aplicaciones (y pone un icono en tu escritorio si tienes la carpeta Escritorio; en GNOME, haz clic derecho y elige **Permitir ejecutar**).
+- **Ventana transparente:** necesita un escritorio con composición, como GNOME, KDE y la mayoría. Sin ella, Clawd aparece sobre un cuadro negro.
+- **Icono en la bandeja:** en GNOME necesita la extensión AppIndicator. En Linux, los iconos de la bandeja solo abren el menú; no reaccionan a un clic normal.
+- **No disponible en Linux:** hacer clic en **¡Listo!** no trae la terminal al frente (en Linux no hay una forma común de hacerlo). Todo lo demás funciona igual.
+- **Actualizaciones:** el AppImage se actualiza solo desde **Configuración → Buscar actualizaciones**. Con el `.deb`, ese botón abre la página de descarga para que instales el nuevo.
+- **Desinstalar el .deb** no quita los hooks de Clawd de Claude Code; ejecuta `npm run hooks:uninstall` desde una copia del código, o borra las líneas de `hook.js` y `approve.js` de `~/.claude/settings.json`.
 
 ## Cómo obtener los sprites
 

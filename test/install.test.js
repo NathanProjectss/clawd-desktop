@@ -31,3 +31,21 @@ test('uninstalling one copy leaves the other copy and other tools alone', () => 
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('on Linux the claude-clawd command is a shell script, and uninstall removes it', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'clawd-home-'));
+  const saved = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
+  process.env.USERPROFILE = process.env.HOME = home;
+  try {
+    const opts = { codeDir: path.join(home, 'clawd'), dataDir: path.join(home, 'clawd'), platform: 'linux' };
+    install(opts);
+    const launcher = path.join(home, '.local', 'bin', 'claude-clawd');
+    assert.match(fs.readFileSync(launcher, 'utf8'), /^#!\/bin\/sh\nexec claude|^#!\/bin\/sh\n#.*\nexec claude/);
+    assert.ok(!fs.existsSync(launcher + '.cmd'));
+    install({ ...opts, uninstall: true });
+    assert.ok(!fs.existsSync(launcher));
+  } finally {
+    Object.assign(process.env, saved);
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
